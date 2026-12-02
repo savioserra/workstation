@@ -5,7 +5,7 @@
 # | terminal.nix | eza, starship |
 # | terminal-mosh.nix | mosh and the session-vars mosh-server wrapper |
 # | terminal-btop.nix | btop and its theme consumer |
-# | tmux/tmux.nix | the tmux multiplexer, the tmux2k status bar, the theme consumer |
+# | tmux/tmux.nix | the tmux multiplexer, the tmux2k status bar, the file browser, the theme consumer |
 { wsLib, ... }:
 {
   imports = [

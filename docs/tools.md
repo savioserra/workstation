@@ -33,6 +33,7 @@ Platforms: linux x86_64 (WSL counts as linux), macOS arm64.
 | tmux | 3.8 | nixpkgs | the tmux member (`pkgs.tmux`); the system legs (NixOS, darwin) | linux-x86_64, darwin-arm64 |
 | tmux2k | d8c5c29 | GitHub pin | the tmux member's status plugin (`modules/terminal/tmux/tmux.nix`) | linux-x86_64, darwin-arm64 |
 | btop | 1.4.7 | nixpkgs | the terminal domain (`home.packages`, every leg); the system legs (NixOS, darwin) | linux-x86_64, darwin-arm64 |
+| yazi | 26.9.1 | nixpkgs | the file browser the tmux2k status bar's cwd segment opens (`modules/terminal/tmux/tmux.nix`): a link at `.local/bin/yazi`, named by the managed config's `@tmux2k-cwd-popup-cmd` | linux-x86_64, darwin-arm64 |
 
 ## Pin maintenance
 

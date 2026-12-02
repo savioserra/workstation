@@ -205,6 +205,48 @@ writeShellScriptBin "workstation-e2e" ''
   "$tmux_bin" -L e2e-tmux kill-server >/dev/null 2>&1 || true
   pass "tmux plane"
 
+  step "cwd popup (the file browser the status bar's cwd segment opens)"
+  browser="$home/.local/bin/yazi"
+  [ -x "$browser" ] \
+    || fail "cwd popup" "$browser is missing (the substrate ships no file browser)"
+  "$browser" --version >/dev/null 2>&1 \
+    || fail "cwd popup" "the file browser does not run"
+  grep -q '@tmux2k-cwd-popup-cmd' "$tconf" \
+    || fail "cwd popup" "the managed config names no cwd popup command"
+  # the plugin's own handler, against the managed config: the popup it
+  # asks tmux for must carry the file browser. A shim stands in for tmux
+  # and records the popup it was asked for.
+  shim="$home/.e2e-tmux-shim"
+  rm -rf "$shim"
+  mkdir -p "$shim"
+  printf '%s\n' \
+    '#!/bin/sh' \
+    'if [ "$1" = "display-popup" ]; then' \
+    '  printf "%s\n" "$*" > "$E2E_POPUP_LOG"' \
+    '  exit 0' \
+    'fi' \
+    'exec "$E2E_TMUX_BIN" -L e2e-popup "$@"' \
+    > "$shim/tmux"
+  chmod +x "$shim/tmux"
+  export E2E_POPUP_LOG="$shim/popup.log"
+  export E2E_TMUX_BIN="$tmux_bin"
+  "$tmux_bin" -L e2e-popup -f "$tconf" new-session -d 'sleep 30' >/dev/null 2>&1 \
+    || fail "cwd popup" "tmux refused the managed config"
+  PATH="$shim:$PATH" "$home/.tmux/plugins/tmux2k/lib/popup_handler.sh" \
+    left 41 120 user_cwd >/dev/null 2>&1 || true
+  "$tmux_bin" -L e2e-popup kill-server >/dev/null 2>&1 || true
+  [ -s "$E2E_POPUP_LOG" ] \
+    || fail "cwd popup" "the cwd segment asked for no popup"
+  grep -q -- '--exec "yazi"' "$E2E_POPUP_LOG" \
+    || fail "cwd popup" "the popup does not run the file browser"
+  # the popup resolves the browser by name, on the PATH the popup handler
+  # builds (the user-local bin first): the substrate's own copy answers
+  resolved=$(PATH="$home/.local/bin:$PATH" command -v yazi 2>/dev/null || true)
+  [ "$resolved" = "$browser" ] \
+    || fail "cwd popup" "the popup command resolves to $resolved, not the substrate's browser"
+  rm -rf "$shim"
+  pass "cwd popup"
+
   step "pre-existing rc file moved aside by the first switch"
   grep -qx '# distro bashrc' "$home/.bashrc.hm-backup" 2>/dev/null \
     || fail "pre-existing rc file" "the distro .bashrc was not kept as .bashrc.hm-backup"
