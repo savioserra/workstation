@@ -61,12 +61,19 @@ if plugins:
         print("workstation: hermes plugins ensure deferred — plugins.enabled not found in config.yaml")
 
 m = re.search(r"^platform_toolsets:\n  cli: \[([^\]\n]*)\]$", text, re.M)
+b = re.search(r"^platform_toolsets:\n  cli:\n((?:    - .+\n)+)", text, re.M)
 if m and plugin_toolsets:
     current = [t.strip() for t in m.group(1).split(",") if t.strip()]
     missing = [t for t in plugin_toolsets if t not in current]
     if missing:
         block = "platform_toolsets:\n  cli: [" + ", ".join(current + missing) + "]"
         text = text[: m.start()] + block + text[m.end() :]
+        changed.append("cli platform toolsets: " + ",".join(missing))
+elif b and plugin_toolsets:
+    current = [l.split("- ", 1)[1].strip() for l in b.group(1).splitlines()]
+    missing = [t for t in plugin_toolsets if t not in current]
+    if missing:
+        text = text[: b.end()] + "".join(f"    - {t}\n" for t in missing) + text[b.end() :]
         changed.append("cli platform toolsets: " + ",".join(missing))
 
 if changed:
