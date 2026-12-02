@@ -13,12 +13,12 @@
       ws = wsLib.capability { inherit config lib pkgs; };
       hermes = config.programs.hermes;
 
-      hermesRev = "8fc0374447313e276f6b9a2764bfc750190c966a";
+      hermesRev = "a6d60eda2aa6d0bf59189a79647ca8e35600a141";
       hermesTree = pkgs.fetchFromGitHub {
         owner = "NousResearch";
         repo = "hermes-agent";
         rev = hermesRev;
-        hash = "sha256-XAglpTjtcXz3N8flS3+9b9Duk636wEXcQEna21E6aZQ=";
+        hash = "sha256-JBD+DHrGYAkJBwvOeD2qgSGCYfSpTbxHUgYkW1hm+jA=";
       };
       hermesPin = {
         url = "https://github.com/NousResearch/hermes-agent";
