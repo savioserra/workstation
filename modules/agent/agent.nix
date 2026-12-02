@@ -7,6 +7,7 @@
 # | hermes-toolsets.nix | cli toolsets, disabled MCP servers, enabled plugins |
 # | hermes-plugins.nix | authored plugins and their entry symlinks |
 # | hermes-skin.nix | a skin per theme, the pick's skin reload |
+# | hermes-gateway.nix | the running gateway's restart on moved inputs |
 { wsLib, ... }:
 {
   imports = [
@@ -16,6 +17,7 @@
     ./hermes-toolsets.nix
     ./hermes-plugins.nix
     ./hermes-skin.nix
+    ./hermes-gateway.nix
   ];
 
   flake.modules.homeManager.agent =
