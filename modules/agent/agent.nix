@@ -4,7 +4,8 @@
 # | hermes-pin.nix | the pin, the interpreter floor, the pin manifest, the checkout ensure |
 # | hermes-launcher.nix | the launcher derivation and its PATH links |
 # | hermes-skills.nix | served skills, the authored skills, the bundled-name guard |
-# | hermes-toolsets.nix | cli toolsets and disabled MCP servers |
+# | hermes-toolsets.nix | cli toolsets, disabled MCP servers, enabled plugins |
+# | hermes-plugins.nix | authored plugins and their entry symlinks |
 # | hermes-skin.nix | a skin per theme, the pick's skin reload |
 { wsLib, ... }:
 {
@@ -13,6 +14,7 @@
     ./hermes-launcher.nix
     ./hermes-skills.nix
     ./hermes-toolsets.nix
+    ./hermes-plugins.nix
     ./hermes-skin.nix
   ];
 

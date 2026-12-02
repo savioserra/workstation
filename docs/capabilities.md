@@ -72,7 +72,7 @@ option tree applied as a module.
 | `nix/lib/capability.nix` | The module helpers, imported by relative path: `capability` (the enable option + its gate over every enclosing enable), `whenOn` (a contribution guarded by the owning domain's enable), `themeTokens` (the theme palette per theme); the payload helpers ride along |
 | `nix/lib/payload.nix` | The payload helpers, free of the module system: `script` (a payload file as a program) |
 | `nix/lib/license.nix` | The secrets domain's unfree acceptance (the 1Password CLI): one predicate, applied once in `nix/flake/systems.nix` (the per-system pkgs every leg reads) |
-| `modules/agent/hermes-*.nix` | The agent domain's hot-home surfaces: managed skill leaves (`hermes-skills.nix`), the checkout ensure (`hermes-pin.nix`), the config.yaml ensure (`hermes-toolsets.nix`), the skin (`hermes-skin.nix`) |
+| `modules/agent/hermes-*.nix` | The agent domain's hot-home surfaces: managed skill leaves (`hermes-skills.nix`), the checkout ensure (`hermes-pin.nix`), the config.yaml ensure (`hermes-toolsets.nix`), authored plugins (`hermes-plugins.nix`), the skin (`hermes-skin.nix`) |
 | `modules/<domain>/` payload dirs | Payload assets (`files/`, verify scripts), co-located with the declaring module |
 | `modules/theme/themes/*.nix` | The themes (`dark`, `light`): appearance + a `#rrggbb` palette per role — nix data typed by `workstation.theme.themes` |
 
@@ -193,6 +193,15 @@ and sorted, never hidden.
   `hermes config set` ([theme](theme.md)).
 - The deployed pin manifest `.local/opt/hermes/pin.json` — the verify
   anchor.
+- Plugins: `programs.hermes.plugins` — one store entry symlink at
+  `~/.hermes/plugins/<name>`, listed in `plugins.enabled` by the
+  config.yaml ensure. `questionnaire` (`modules/agent/plugins/questionnaire`):
+  the `questionnaire` tool (one form) and the `multistep` tool (steps with
+  Next/Back and `when` gates) — whiptail (store `newt`) in a
+  `display-popup` modal over the session's pane; kinds text, password,
+  number, confirm, select, radio, multiselect, message, document; a review
+  screen before submit; password answers as 0600 file paths; hidden
+  outside tmux.
 - Skills: `programs.hermes.skills` — one store entry symlink per target
   profile (`default` → `~/.hermes/skills`; named →
   `~/.hermes/profiles/<name>/skills`). The skills parent stays hot

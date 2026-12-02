@@ -1,4 +1,4 @@
-# The cli session toolsets and the disabled MCP servers, converged into
+# The cli session toolsets, the disabled MCP servers and the enabled plugins, converged into
 # config.yaml at apply by workstation-hermes-toolsets.
 { wsLib, ... }:
 let
@@ -25,6 +25,7 @@ in
     let
       ws = wsLib.capability { inherit config lib pkgs; };
       hermes = config.programs.hermes;
+      enabledPlugins = lib.filterAttrs (_: p: p.enable) hermes.plugins;
     in
     {
       options.programs.hermes = {
@@ -63,7 +64,9 @@ in
           ${toolsets pkgs}/bin/workstation-hermes-toolsets \
             "$HOME/.hermes/config.yaml" \
             "${lib.concatStringsSep "," hermes.cliToolsets}" \
-            "${lib.concatStringsSep "," hermes.disabledMcpServers}"
+            "${lib.concatStringsSep "," hermes.disabledMcpServers}" \
+            "${lib.concatStringsSep "," (lib.attrNames enabledPlugins)}" \
+            "${lib.concatStringsSep "," (lib.concatMap (p: p.toolsets) (lib.attrValues enabledPlugins))}"
         '';
       };
     };

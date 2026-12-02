@@ -73,6 +73,16 @@ for entry in "$home"/.hermes/skills/*; do
   esac
 done
 
+# Served plugins: store entry symlinks carrying a manifest.
+for entry in "$home"/.hermes/plugins/*; do
+  [ -L "$entry" ] || continue
+  case "$(readlink "$entry")" in
+    /nix/store/*) ;;
+    *) continue ;;
+  esac
+  [ -f "$entry/plugin.yaml" ] || fail "served plugin at $entry carries no plugin.yaml"
+done
+
 # Runtime: the pinned interpreter, the hermes launcher, and the consumer smoke.
 # The smoke runs with HOME anchored at the verify home: the launcher resolves
 # its interpreter and checkout from $HOME, exactly as a converged host's

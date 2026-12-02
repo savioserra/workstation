@@ -1,13 +1,15 @@
 #!/bin/sh
-# Converge the hermes session toolsets and disabled MCP servers in config.yaml.
-# usage: hermes-toolsets <config.yaml> <cli-toolsets,comma> <disabled-mcp,comma>
+# Converge the hermes session toolsets, disabled MCP servers and enabled plugins in config.yaml.
+# usage: hermes-toolsets <config.yaml> <cli-toolsets,comma> <disabled-mcp,comma> [enabled-plugins,comma] [plugin-toolsets,comma]
 set -eu
-exec "${PYTHON:-python3}" - "$1" "$2" "${3:-}" <<'PYEOF'
+exec "${PYTHON:-python3}" - "$1" "$2" "${3:-}" "${4:-}" "${5:-}" <<'PYEOF'
 import os
 import re
 import sys
 
-cfg, want_raw, off_raw = sys.argv[1], sys.argv[2], sys.argv[3]
+cfg, want_raw, off_raw, plug_raw = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
+plugins = [t for t in plug_raw.split(",") if t]
+plugin_toolsets = [t for t in sys.argv[5].split(",") if t]
 want = [t for t in want_raw.split(",") if t]
 off = [t for t in off_raw.split(",") if t]
 
@@ -41,6 +43,31 @@ for name in off:
         if new_seg != seg:
             text = text.replace(seg, new_seg)
             changed.append(f"mcp {name} disabled")
+
+if plugins:
+    m = re.search(r"^plugins:\n(?:(?:  .*|\s*)\n)*?  enabled:(?: \[\])?\n((?:    - .+\n)*)", text, re.M)
+    if m:
+        current = [l.split("    - ", 1)[1].strip() for l in m.group(1).splitlines()]
+        missing = [p for p in plugins if p not in current]
+        if missing:
+            head = text.index("  enabled:", m.start())
+            items = "".join(f"    - {p}\n" for p in current + missing)
+            text = text[:head] + "  enabled:\n" + items + text[m.end() :]
+            changed.append("plugins enabled: " + ",".join(missing))
+    elif not re.search(r"^plugins:", text, re.M):
+        text += "plugins:\n  enabled:\n" + "".join(f"    - {p}\n" for p in plugins)
+        changed.append("plugins enabled: " + ",".join(plugins))
+    else:
+        print("workstation: hermes plugins ensure deferred — plugins.enabled not found in config.yaml")
+
+m = re.search(r"^platform_toolsets:\n  cli: \[([^\]\n]*)\]$", text, re.M)
+if m and plugin_toolsets:
+    current = [t.strip() for t in m.group(1).split(",") if t.strip()]
+    missing = [t for t in plugin_toolsets if t not in current]
+    if missing:
+        block = "platform_toolsets:\n  cli: [" + ", ".join(current + missing) + "]"
+        text = text[: m.start()] + block + text[m.end() :]
+        changed.append("cli platform toolsets: " + ",".join(missing))
 
 if changed:
     open(cfg, "w", encoding="utf-8").write(text)
