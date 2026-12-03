@@ -329,6 +329,7 @@ and sorted, never hidden.
 - The status bar: tmux2k, its options in the managed config, the theme pick's palette over the `onedark` fallback — the theme consumer renders `tmux.conf` into the theme tree, the config sources it.
   - Left: the session alone (`@tmux2k-left-plugins`); directory and git state in the starship prompt.
   - Right: cpu, ram, time; cpu/ram open btop.
+  - The running server: every apply and every pick sources `~/.tmux.conf` (the theme consumer's reload).
 - The shell drain: the `tmux()` wrapper in bash and zsh — tmux takes the terminal for its own prompt, the wrapper reads the reply and hands the terminal back.
 - The server skew: the activate routine `tmuxServerSkew` reports the running server's version against the generation's; a switch never restarts the server (it holds live sessions).
 - Verify: `modules/terminal/tmux/verify/tmux.sh` (the binary, the config and its symlink, the plugin checkout, an isolated server parsing the config) and the container E2E (the tmux plane). Hosts: linux/macOS.

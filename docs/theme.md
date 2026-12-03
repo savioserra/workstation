@@ -69,3 +69,6 @@ A domain follows the pick through `workstation.theme.consumers.<name>`, guarded 
 | --- | --- | --- |
 | nvim | appearance | `tokens.json` through the pick sets `vim.o.background` for oasis.nvim, live via a directory watch ([nvim](nvim.md)) |
 | hermes | palette | `~/.hermes/skins/workstation-<theme>.yaml` per theme from `ws.themeTokens`; `consumers.hermes` reload: `hermes config set display.skin workstation-$THEME` on change — the CLI, TUI and desktop repaint live |
+| tmux | palette, appearance | `tmux.conf` per theme (tmux2k colors, the light canvas), sourced by `~/.tmux.conf`; reload: the running server sources `~/.tmux.conf` — its options, the pick, the tmux2k run |
+| btop | palette | `btop.theme` per theme, linked as `~/.config/btop/themes/starlight.theme`; read at btop's start |
+| starship | palette | `starship.toml` per theme (`[palettes.workstation]`), linked as `~/.config/starship.toml`; read at every prompt |

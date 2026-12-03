@@ -76,7 +76,8 @@ The lane map — which lane proves what:
   selection verbs live against a writable checkout copy), the selection
   removal proof (the second apply re-activates the persona with go
   deselected: the toolchain and its profile entry leave, the rest rides,
-  nvim still boots), the operator extras closing the rc files, the
+  nvim still boots; a running tmux server on a bare config carries the
+  managed config after it), the operator extras closing the rc files, the
   apply-driven switch (`workstation apply` over the
   offline activation override) and the switch receipt. This IS the
   fresh-host parity proof: a bare home, one apply from the flake, the

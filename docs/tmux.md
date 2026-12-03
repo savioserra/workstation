@@ -26,6 +26,7 @@
 | `@tmux2k-bg-main` / `@tmux2k-bg-alt` / `@tmux2k-dark-blue` | `default` — the window no-background slots; the theme pick keeps `default` on dark themes and paints the palette `bg` on light ones |
 | `@tmux2k-white` | onedark comment gray — inactive window text; the theme pick's `inactive` |
 | Theme pick | `source-file -q ~/.local/state/workstation/theme/current/tmux.conf` after the tmux2k options |
+| The running server | every apply and every pick: `source-file ~/.tmux.conf` (the theme consumer's reload) |
 | `@tmux2k-window-list-colors` | `blue dark_blue` — active window = onedark blue text, no background |
 | `@tmux2k-window-list-left-sep` / `-right-sep` | empty — the window separator spans style zero characters, so they paint nothing |
 | `@tmux2k-left-plugins` | `session` — directory and git state in the starship prompt |

@@ -399,9 +399,19 @@ writeShellScriptBin "workstation-e2e" ''
     || fail "apply-driven switch" "the staged switch driver is not on PATH"
   routines_log="$home/.cache/e2e-routines.log"
   rm -f "$routines_log"
+  # a running server on a bare config: the apply's reload sources the managed one
+  PATH="$(dirname "$tmux_bin"):$PATH" "$tmux_bin" -f /dev/null new-session -d 'sleep 600' \
+    || fail "apply-driven switch" "no tmux server on the default socket"
   switch_out=$(WORKSTATION_SWITCH_HOME_GEN="${activationMinusGo}" "$staged_switch" apply) \
     || fail "apply-driven switch" "the driver failed (teardown, switch or receipt)"
   pass "apply-driven switch (the removal apply: go deselected, next generation)"
+
+  step "the running tmux server follows the apply (the managed config sourced)"
+  live_left=$("$tmux_bin" show-options -gv @tmux2k-left-plugins 2>/dev/null || true)
+  "$tmux_bin" kill-server >/dev/null 2>&1 || true
+  [ "$live_left" = session ] \
+    || fail "the running tmux server follows the apply" "the server carries '$live_left' as its left plugins, not the managed config's"
+  pass "the running tmux server follows the apply"
 
   step "routines on the switch (the outgoing teardown before the activation, the incoming activate routine after)"
   [ -r "$routines_log" ] || fail "routines on the switch" "no routine ran (no $routines_log)"
