@@ -197,17 +197,21 @@ and sorted, never hidden.
   `~/.hermes/plugins/<name>`, listed in `plugins.enabled` by the
   config.yaml ensure. `questionnaire` (`modules/agent/plugins/questionnaire`):
   the `questionnaire` tool (one form) and the `multistep` tool (steps with
-  Next/Back and `when` gates) — whiptail (store `newt`) in a full-screen
-  `display-popup`, through the store `tmux` on the default socket,
+  `when` gates) — full-screen curses views (store `python3`, newt's palette)
+  in a `display-popup`, through the store `tmux` on the default socket,
   on the most recently active client (the pane's session when the agent
-  host runs in a pane; every client for the gateway); text answers in a
-  word-wrapping entry (curses, store `python3`, whiptail colors); labels
-  wrapped and list rows clipped to the dialog width; kinds text, password,
-  number, confirm, select, radio, multiselect, message, document; a review
-  screen before submit; password answers as 0600 file paths; no deadline
-  (the executor's tool deadline lifted through the tool's deadline floor);
-  every submit saved as `~/.hermes/cache/questionnaire/answers/<stamp>-<form>.json`
-  (0600, secret paths only); hidden with no tmux client attached.
+  host runs in a pane; every client for the gateway).
+  - Screens: a field (the question, its input, `<Back>` `<Next>`
+    `<Cancel>`); a step's review (a label/value table, Enter changes an
+    answer, `<Back>` `<Next>`/`<Submit>` `<Cancel>`); `<Cancel>` or Esc
+    asks before discarding.
+  - Inputs: text word-wrapped as typed; password masked; number checked;
+    confirm, select, radio, multiselect as lists; message; document as a
+    scrollable pager; labels wrapped and rows clipped to the dialog width.
+  - Answers: password answers as 0600 file paths; no deadline
+    (the executor's tool deadline lifted through the tool's deadline floor);
+    every submit saved as `~/.hermes/cache/questionnaire/answers/<stamp>-<form>.json`
+    (0600, secret paths only); hidden with no tmux client attached.
 - Tool search: `programs.hermes.toolSearch` (default `off`) →
   `tools.tool_search.enabled` through `hermes config set` at apply; `off`
   keeps every tool in the session's tool list, the plugin tools included.

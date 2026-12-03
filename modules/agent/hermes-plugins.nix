@@ -2,7 +2,7 @@
 # enabled in config.yaml by the toolsets ensure.
 # | Plugin | Provides |
 # | --- | --- |
-# | questionnaire | `questionnaire`: a whiptail form in a tmux popup; password answers as 0600 files |
+# | questionnaire | `questionnaire`, `multistep`: a full-screen form in a tmux popup; password answers as 0600 files |
 { wsLib, ... }:
 {
   flake.modules.homeManager.agent =
@@ -46,7 +46,6 @@
           source = pkgs.runCommand "hermes-plugin-questionnaire" { } ''
             cp -r ${./plugins/questionnaire} $out
             chmod -R u+w $out
-            substituteInPlace $out/runner.py --replace-fail @whiptail@ ${lib.getExe' pkgs.newt "whiptail"}
             substituteInPlace $out/__init__.py --replace-fail @tmux@ ${lib.getExe pkgs.tmux}
             substituteInPlace $out/__init__.py --replace-fail @python@ ${lib.getExe pkgs.python3}
           '';

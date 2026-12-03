@@ -1,6 +1,6 @@
 name: questionnaire
 version: 1.0.0
-description: "Ask the user a questionnaire in a whiptail form inside a tmux popup modal; secret answers land in 0600 files, never in the transcript."
+description: "Ask the user a questionnaire in a full-screen form inside a tmux popup; secret answers land in 0600 files, never in the transcript."
 author: workstation
 provides_tools:
   - questionnaire

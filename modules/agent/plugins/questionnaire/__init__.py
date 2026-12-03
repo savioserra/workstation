@@ -1,4 +1,4 @@
-"""questionnaire: ask the user through a whiptail form in a tmux popup modal.
+"""questionnaire: ask the user through a full-screen form in a tmux popup.
 
 | Answer kind | Returned as |
 | --- | --- |
@@ -64,7 +64,7 @@ _FIELD = {
 SCHEMA = {
     "name": "questionnaire",
     "description": (
-        "Open a questionnaire for the user: a whiptail form in a tmux popup modal over the session's pane, "
+        "Open a questionnaire for the user: a full-screen form in a tmux popup over the user's client, "
         "one screen per field, then a review screen where the user can revisit any answer before submitting. "
         "Use for credentials, tokens, passphrases (kind=password), decisions, picks from a list, or any input "
         "the user should type directly. Kinds: text, password (hidden), number, confirm (yes/no), select "
@@ -251,7 +251,7 @@ def _save_answers(form: str, title: str, out: dict) -> Path:
 MULTISTEP_SCHEMA = {
     "name": "multistep",
     "description": (
-        "Open a multi-step questionnaire for the user: a whiptail wizard in a tmux popup modal, one step after "
+        "Open a multi-step questionnaire for the user: a full-screen wizard in a tmux popup, one step after "
         "another, each step ending on a review screen with Next/Back so the user can move between steps and "
         "revise answers. Steps may be gated on an earlier answer with `when`. Field kinds and the password "
         "contract match the questionnaire tool: password answers never enter the conversation — each lands "
@@ -313,7 +313,7 @@ def register(ctx):
         schema=SCHEMA,
         handler=questionnaire,
         check_fn=_available,
-        description="Ask the user a whiptail questionnaire in a tmux popup",
+        description="Ask the user a full-screen questionnaire in a tmux popup",
         emoji="📋",
     )
     _wait_for_user(ctx, "questionnaire", questionnaire)
@@ -323,7 +323,7 @@ def register(ctx):
         schema=MULTISTEP_SCHEMA,
         handler=multistep,
         check_fn=_available,
-        description="Ask the user a multi-step whiptail wizard in a tmux popup",
+        description="Ask the user a multi-step full-screen wizard in a tmux popup",
         emoji="🧭",
     )
     _wait_for_user(ctx, "multistep", multistep)
