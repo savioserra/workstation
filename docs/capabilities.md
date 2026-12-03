@@ -204,6 +204,9 @@ and sorted, never hidden.
   number, confirm, select, radio, multiselect, message, document; a review
   screen before submit; password answers as 0600 file paths; hidden with
   no tmux client attached.
+- Tool search: `programs.hermes.toolSearch` (default `off`) →
+  `tools.tool_search.enabled` through `hermes config set` at apply; `off`
+  keeps every tool in the session's tool list, the plugin tools included.
 - Skills: `programs.hermes.skills` — one store entry symlink per target
   profile (`default` → `~/.hermes/skills`; named →
   `~/.hermes/profiles/<name>/skills`). The skills parent stays hot
