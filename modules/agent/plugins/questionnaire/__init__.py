@@ -12,11 +12,13 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import uuid
 from pathlib import Path
 
 _RUNNER = Path(__file__).with_name("runner.py")
 _KINDS = ["text", "password", "number", "confirm", "select", "radio", "multiselect", "message", "document"]
+_UNBOUNDED_WAIT_S = 30 * 24 * 3600.0
 
 TMUX = "@tmux@"
 if TMUX.startswith("@"):
@@ -77,18 +79,13 @@ SCHEMA = {
                 "items": _FIELD,
             },
             "review": {"type": "boolean", "default": True, "description": "Show the review screen before submit."},
-            "timeout": {
-                "type": "integer",
-                "default": 600,
-                "description": "Seconds before the popup closes unanswered.",
-            },
         },
         "required": ["fields"],
     },
 }
 
 
-def _tmux(*args: str, timeout: float = 10) -> subprocess.CompletedProcess:
+def _tmux(*args: str, timeout: float | None = 10) -> subprocess.CompletedProcess:
     return subprocess.run([TMUX, *args], check=False, capture_output=True, text=True, timeout=timeout)
 
 
@@ -182,7 +179,6 @@ def _run(args: dict, steps: list) -> dict:
     if problem:
         return {"error": problem}
     fields = [f for s in steps for f in s["fields"]]
-    timeout = int(args.get("timeout") or (900 if len(steps) > 1 else 600))
 
     target = _target()
     if not target:
@@ -213,11 +209,7 @@ def _run(args: dict, steps: list) -> dict:
             str(spec),
             str(result),
         ]
-        try:
-            run = _tmux(*argv, timeout=timeout)
-        except subprocess.TimeoutExpired:
-            _tmux("display-popup", "-C", "-c", client)
-            return {"status": "timeout", "error": f"no answer within {timeout}s; popup closed"}
+        run = _tmux(*argv, timeout=None)
         if not result.exists():
             if run.returncode not in (0, 1) and run.stderr.strip():
                 return {"error": f"tmux display-popup exited {run.returncode}: {run.stderr.strip()}"}
@@ -236,9 +228,20 @@ def _run(args: dict, steps: list) -> dict:
         if secrets:
             out["secrets"] = secrets
             out["note"] = "secret values withheld from the conversation; consume them by path, never print them"
+        out["saved"] = str(_save_answers(work.name, args.get("title") or "Hermes", out))
         return out
     finally:
         shutil.rmtree(work, ignore_errors=True)
+
+
+def _save_answers(form: str, title: str, out: dict) -> Path:
+    """The submitted answers as a 0600 file under answers/: no secret values, secret paths only."""
+    target = _cache_dir() / "answers" / f"{time.strftime('%Y%m%dT%H%M%S')}-{form}.json"
+    target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as saved:
+        json.dump({"title": title, **out}, saved, indent=2)
+    return target
 
 
 MULTISTEP_SCHEMA = {
@@ -277,15 +280,26 @@ MULTISTEP_SCHEMA = {
                 },
             },
             "review": {"type": "boolean", "default": True, "description": "Show each step's review screen."},
-            "timeout": {
-                "type": "integer",
-                "default": 900,
-                "description": "Seconds before the popup closes unanswered.",
-            },
         },
         "required": ["steps"],
     },
 }
+
+
+def _no_deadline(args: dict) -> float:
+    """The executor's deadline floor: the form waits on the user, never on a clock."""
+    return _UNBOUNDED_WAIT_S
+
+
+def _wait_for_user(ctx, name: str, handler) -> None:
+    """Lift the executor's generic tool deadline for this tool's registry entry."""
+    from tools.registry import registry
+
+    scope = getattr(getattr(ctx, "_manager", None), "scope_key", None)
+    for entry in (registry.snapshot_registration(name, scope=scope), registry.get_entry(name)):
+        if entry is not None and entry.handler is handler:
+            entry.deadline_floor = _no_deadline
+            return
 
 
 def register(ctx):
@@ -298,6 +312,7 @@ def register(ctx):
         description="Ask the user a whiptail questionnaire in a tmux popup",
         emoji="📋",
     )
+    _wait_for_user(ctx, "questionnaire", questionnaire)
     ctx.register_tool(
         name="multistep",
         toolset="questionnaire",
@@ -307,3 +322,4 @@ def register(ctx):
         description="Ask the user a multi-step whiptail wizard in a tmux popup",
         emoji="🧭",
     )
+    _wait_for_user(ctx, "multistep", multistep)

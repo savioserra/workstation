@@ -202,8 +202,10 @@ and sorted, never hidden.
   on the most recently active client (the pane's session when the agent
   host runs in a pane; every client for the gateway); kinds text, password,
   number, confirm, select, radio, multiselect, message, document; a review
-  screen before submit; password answers as 0600 file paths; hidden with
-  no tmux client attached.
+  screen before submit; password answers as 0600 file paths; no deadline
+  (the executor's tool deadline lifted through the tool's deadline floor);
+  every submit saved as `~/.hermes/cache/questionnaire/answers/<stamp>-<form>.json`
+  (0600, secret paths only); hidden with no tmux client attached.
 - Tool search: `programs.hermes.toolSearch` (default `off`) →
   `tools.tool_search.enabled` through `hermes config set` at apply; `off`
   keeps every tool in the session's tool list, the plugin tools included.
