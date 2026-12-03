@@ -1,6 +1,9 @@
 # The nvim config tree: the payload plus the composed language profile
 # (lua/languages/profile.lua and each entry's plugin module), deployed
 # writable to ~/.config/nvim and pruned by the managed list.
+# An activation copy, not a home.file surface: the deployed tree stays
+# writable, and home-manager's manifest refuses a changed managed file
+# and cleans only its own links.
 { wsLib, ... }:
 {
   flake.modules.homeManager.editor =

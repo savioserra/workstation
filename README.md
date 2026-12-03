@@ -52,20 +52,15 @@ workstation add <path>       # turn a capability on  (workstation remove ...)
 workstation selected         # this machine's rows: on, off, baseline
 workstation setup             # the inquiry again: answers prefilled, languages re-asked
 workstation status           # the declared inventory
-workstation theme light      # pick a theme (dark, light): nvim follows
+workstation theme <name>     # pick a theme (`theme list` shows them): nvim follows
 workstation help             # the full contract
 ```
 
 `add`/`remove` take a domain (`editor`, `network`) or a member
-(`languages/elixir`, `network`) and offer the apply. The flags
+(`languages/elixir`) and offer the apply. The flags
 live in `hosts/local/machine.json` (gitignored) — edit it by hand if you
 prefer; an unknown flag is rejected at eval, a typo never silently
 no-ops.
-
-Domains: editor, terminal (tmux), languages (elixir, go, node,
-typescript), fonts, theme, foundation (shell, prompt, the CLI toolset),
-secrets, agent, network. Domains default on; `network` and the language
-members default off.
 
 ## Boundaries
 
@@ -79,14 +74,6 @@ members default off.
 
 ## Documentation
 
-| Reference | Scope |
-| --- | --- |
-| [docs/index.md](docs/index.md) | Repository navigation |
-| [docs/architecture.md](docs/architecture.md) | Declared state and the two clients |
-| [docs/capabilities.md](docs/capabilities.md) | Capability boundaries and lifecycle |
-| [docs/home-state.md](docs/home-state.md) | Home state law |
-| [docs/tools.md](docs/tools.md) | Tool inventory and prerequisites |
-| [docs/testing.md](docs/testing.md) | Checks and acceptance |
-| [docs/secrets.md](docs/secrets.md) | Authentication boundary |
-| [docs/nvim.md](docs/nvim.md) | Application configuration |
-| [AGENTS.md](AGENTS.md) | Contributor rules, checks (`sh .github/scripts/check.sh`), CI |
+[docs/index.md](docs/index.md) maps the repository and its references;
+[AGENTS.md](AGENTS.md) is the contributor contract (checks:
+`sh .github/scripts/check.sh`).

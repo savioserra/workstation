@@ -1,91 +1,39 @@
-# Home state: native declarations
+# Home state law
 
-Home state is nix: home-manager links every declared target from store
-paths, and `workstation` owns activation and rollback. The public
-interface is the repo-native `bin/workstation`, and the write plane is
-`workstation`, never a file backend. Authentication, sessions and
-provider state remain user-owned.
+Home state is nix: home-manager links every declared target from the
+store; `workstation` owns activation and rollback. Authentication,
+sessions and provider state stay user-owned.
 
-## Source generation
+## Declarations
 
-| Step | Owner | Contract |
-| --- | --- | --- |
-| Declaration | `modules/<domain>/<domain>.nix` + its feature files (`<domain>-<feature>.nix`) | Native nix: home.file surfaces, tools (nixpkgs), upstream `programs.*`, activation scripts |
-| Payload | `modules/<domain>/` (co-located with the declaring module) | Referenced bytes, copied into the store at eval |
-| Deployment | the generation | `home-manager switch` links every target atomically |
-
-Target collisions throw at eval — two capabilities claiming one home target
-never silently compose. Repository `AGENTS.md` files are instructions, not
-payload: no declaration references them.
+- Declaration and payload together under `modules/<domain>/`; the generation links every target atomically.
+- Two capabilities claiming one home target fail the eval — never a silent merge.
+- Repository `AGENTS.md` files are instructions, never payload.
 
 ## Hot-home scope law
 
 The file plane never tracks a hot home — a directory a running program
-mutates between switches (`.hermes`, the agent home). Tracked state there
-fights the program's writes. The law is scoped to the program's MUTATED
-state; it has two precise carve-outs, both declarative:
+mutates between switches (`~/.hermes`): tracked state there fights the
+program's writes. Two declarative carve-outs:
 
-- **skill leaves** — `modules/agent/hermes-skills.nix` renders managed skill files
-  as store-path `home.file` entries. The agent consumes them read-only; an
-  in-place edit is replaced at the next switch (declared truth wins).
-- **activation scripts** — the checkout ensure mutates hot state at switch time under explicit guards
-  (clone/fetch only when absent or clean-and-behind; `config.yaml`/`.env` keys written only through the hermes
-  CLI, only the declared ones, on drift), and the file plane still tracks
-  nothing.
+- **Skill leaves**: managed skill files as read-only store links; an in-place edit is replaced at the next switch.
+- **Activation ensures**: hot state mutated at switch time under explicit guards — a clone or fetch only when absent or clean-and-behind, config keys only through the program's own CLI, only the declared ones, only on drift.
 
-Everything else under a hot home — checkout internals, tool stores, pm
-closures, profiles, boards, memories, sessions — stays untracked forever.
+Everything else under a hot home — checkout internals, tool stores,
+dependency closures, profiles, memories, sessions — stays untracked.
 
-Shared shell startup files (`.profile`, `.bashrc`, `.bash_profile`,
-`.zshrc`) compose from individually owned fragments: the owning module
-declares the fragment list (id, target, marker, payload path) and the rc
-lane sources them in declared order. Removing a fragment from the list
-removes exactly its marker+body block at the next switch; the declared
-order IS the shell contract, reviewed in diffs. One fragment belongs to
-the operator: `workstation.foundation.shell.extras` (default empty)
-renders the per-machine lines the operator keeps (the `stty -ixon` class)
-as the lane's LAST fragment, set in the machine file's settings
-and re-rendered by every switch — operator preferences hold across applies
-by construction, not by leaving them alone.
+## Mutable targets
 
-Runtime-extended mutable targets (targets a running program rewrites) are
-never byte-compared: the nvim plugin lock seeds from its pinned baseline
-through an activation merge script and stays the editor's between switches.
+- A target a running program rewrites is never byte-compared: it seeds from a pinned baseline through an activation merge and stays the program's between switches.
+- The operator's per-machine shell lines: `workstation.foundation.shell.extras` in the machine file's settings, the last lines of the rc files, re-rendered by every switch — operator preferences hold across applies by construction.
 
 ## The state root
 
-The state root (the destination home's
-`.local/state/workstation` tree, never in ambient XDG roots, the source
-checkout or Git) carries only read-side state:
-
-| Entry | Owner |
-| --- | --- |
-| `switch.log` | the switch receipt |
-| `theme/current` | the theme pick (link into `~/.local/share/workstation/themes`) |
-| `nvim-managed.list` | the editor deploy's managed paths |
-
-`workstation plan` previews the attributable declared state from the report
-(capability, lane, target). The declared-vs-applied diff story is the nix
-generation diff (`nix store diff-closures` / `home-manager generations`).
-Plan reads never persist or forward home contents into logs.
+`~/.local/state/workstation`: runtime state only — never source, never in
+the checkout or Git.
 
 ## Removal
 
-- entries the file plane owned leave through the generation diff — a
-  `home.file` entry dropped from the declarations is removed by the next
-  switch;
-- activation state a capability created leaves through its teardown
-  routine (`workstation.routines.teardown`), run by the outgoing
-  generation before the switch that drops it activates
-  ([lifecycle routines](capabilities.md#lifecycle-routines));
-- paths neither the file plane nor a teardown owns are the operator's: the
-  substrate never deletes them.
-
-The themes are nix data (`modules/theme/themes/*.nix`), typed by
-`workstation.theme.themes` at eval.
-
-## Isolated validation
-
-Reads are pure `nix eval`s over `workstation.report` (the shim wraps them)
-and mutate nothing; verification is behavioral — see
-[testing](testing.md#real-integration).
+- A `home.file` entry dropped from the declarations: removed by the next switch (the generation diff).
+- Activation state a capability created: removed by its teardown routine, run by the outgoing generation before the switch that drops it ([lifecycle routines](capabilities.md#lifecycle-routines)).
+- Paths neither the file plane nor a teardown owns: the operator's; the substrate never deletes them.

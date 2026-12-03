@@ -2,6 +2,9 @@
 -- vim.o.background; the background follows the workstation theme pick
 -- (~/.local/state/workstation/theme/current/tokens.json), live through a
 -- directory watch on the pick.
+-- The upstream port, not a scheme generated from the workstation themes:
+-- the theme roles drive the terminal surfaces, editor syntax rides
+-- oasis's full palette, the pick chooses only the appearance.
 local pick_dir = vim.fn.expand("~/.local/state/workstation/theme")
 local tokens = pick_dir .. "/current/tokens.json"
 

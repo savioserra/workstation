@@ -15,6 +15,8 @@
     lang.language [ "languages" "elixir" ] {
       description = "the beam toolchain and its editor profile";
       tools = {
+        # the otp-suffixed build: an unsuffixed pin pairs down to an older
+        # otp build in the elixir registry
         elixir = "1.20.5-otp-28";
         erlang = {
           version = "28.5.0.8";

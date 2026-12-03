@@ -1,6 +1,6 @@
 # Nix substrate conventions (the workstation's nixpkgs-native repo)
 
-- Structure home: `docs/architecture.md` at HEAD.
+- Structure map: `docs/index.md` at HEAD; the laws: `docs/architecture.md`.
 - Scope: durable conventions for touching the substrate — the repo shape, the machine file, verification, module rules, pitfalls, settled rulings.
 
 ## The repo shape

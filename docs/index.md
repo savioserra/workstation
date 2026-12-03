@@ -1,36 +1,30 @@
 # Repository reference
 
-## Path map
+## Where to read
 
 | Path | Role |
 | --- | --- |
-| `README.md` | Host switching, the read verbs |
-| `AGENTS.md` | Repository-wide implementation rules |
-| `flake.nix`, `nix/` | The substrate: the flake-parts modules (`nix/flake`), the machine file, the report verbs, the switch driver, the home/system/host modules |
-| `bin/workstation` | The launcher shim (POSIX sh): flake resolution + verb dispatch; reads are nix evals, writes run the staged switch driver — the operator types `workstation` only |
-| `hosts/` | `linux` (the linux leg; NixOS-WSL system plane), `mac` (nix-darwin); `template/` the machine-file template, `local/` the machine's copy written by `workstation init` (gitignored) |
-| `.github/workflows/ci.yml` | The check matrix + the flake check + the container E2E |
-| `.github/workflows/release.yml` | Tagged source archives |
-| `modules/` | Capability domains, one directory each — module + payload bytes co-located (adding a capability is adding one directory) — each domain owns its tools (the one nixpkgs input) and its remaining pins |
+| `README.md` | Install and daily use |
+| `AGENTS.md` | The contributor contract |
+| `bin/workstation` | The launcher: flake resolution, verb dispatch (`workstation help`) |
+| `flake.nix`, `nix/flake/` | The flake: systems, machine files, plane hubs, legs, outputs, checks |
+| `nix/report.nix` | The read verbs |
+| `nix/lib/` | The shared libraries: the machine file, the module helpers, the switch driver |
+| `nix/modules/` | The plane cores, the routine registry |
+| `modules/` | The capability domains, module and payload co-located (`modules/default.nix` lists them) |
+| `hosts/` | The system legs, the machine-file template; `local/` the machine's own copy (gitignored) |
+| `tests/nix/` | The container E2E, the switch-driver check, the check wiring |
+| `.github/` | The check battery, CI, release archives |
 
-## Documentation map
+## Documents
 
-| Document | Scope |
+| Document | Carries |
 | --- | --- |
-| [`capabilities.md`](capabilities.md) | Dependency direction, declaration contract, lifecycle phases |
-| [`home-state.md`](home-state.md) | Home state law: native declarations, hot-home scope, removal |
-| [`tools.md`](tools.md) | Managed tool inventory and platform coverage |
-| [`testing.md`](testing.md) | Offline checks, the docker-nix acceptance and the container E2E |
-| [`architecture.md`](architecture.md) | Declared state + two clients, the read verbs, the write plane |
-| [`secrets.md`](secrets.md) | 1Password boundary, vault scope, secrets skill policy |
-| [`nvim.md`](nvim.md) | Editor entry points, profile, plugins, locks |
-| [`theme.md`](theme.md) | Themes, the palette roles, the pick, consumer surfaces |
-
-## Substrate law (binding)
-
-The substrate is nixpkgs-native: declared state + two clients.
-One current shape per verb, per option, per pin; no compatibility
-surfaces. `modules/default.nix` lists the domain entries (flake-parts modules); reads are `nix eval` over `workstation.report`;
-verification is behavioral (docs/architecture.md is the anchor). Lua appears
-only as live payload data (deployed editor config read as bytes), never
-executed.
+| [architecture.md](architecture.md) | The invariants, the client law |
+| [capabilities.md](capabilities.md) | The selection, declaration and lifecycle contracts |
+| [home-state.md](home-state.md) | Home state law |
+| [testing.md](testing.md) | The lanes: what each proves and cannot |
+| [tools.md](tools.md) | Tool sourcing, reading and moving the versions, prerequisites |
+| [secrets.md](secrets.md) | The 1Password boundary, operator setup |
+| [nvim.md](nvim.md) | The editor laws, the lock restores |
+| [theme.md](theme.md) | The pick, the consumer laws |

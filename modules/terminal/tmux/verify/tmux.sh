@@ -7,7 +7,7 @@
 # the tmux2k options.
 #
 # No substrate lane invokes this script; it is the host lane's assertion
-# surface (docs/capabilities.md "Package payload rule"). Exits nonzero with
+# surface (docs/capabilities.md "Payload rule"). Exits nonzero with
 # a message on the first failed assertion.
 set -eu
 

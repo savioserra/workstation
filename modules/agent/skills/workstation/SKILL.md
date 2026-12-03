@@ -12,7 +12,7 @@ related_skills: []
 
 ## When to Use
 
-**Use when**: working on the workstation repo (savioserra/workstation; each host's checkout path is recorded in its `hosts/local/machine.json` `checkout`) — the nixpkgs-native substrate (`modules/<domain>/`, flake.nix, the shim, hosts/, tests/nix/). `docs/architecture.md` at HEAD is the structure's home; the substrate's loop, battery and conventions live in `references/nix-substrate.md`.
+**Use when**: working on the workstation repo (savioserra/workstation; each host's checkout path is recorded in its `hosts/local/machine.json` `checkout`) — the nixpkgs-native substrate (`modules/<domain>/`, flake.nix, the shim, hosts/, tests/nix/). `docs/index.md` at HEAD maps the structure (the code is its own inventory); the substrate's loop, battery and conventions live in `references/nix-substrate.md`.
 
 ## The loop
 
