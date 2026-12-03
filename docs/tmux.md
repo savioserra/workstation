@@ -28,6 +28,7 @@
 | Theme pick | `source-file -q ~/.local/state/workstation/theme/current/tmux.conf` after the tmux2k options |
 | `@tmux2k-window-list-colors` | `blue dark_blue` — active window = onedark blue text, no background |
 | `@tmux2k-window-list-left-sep` / `-right-sep` | empty — the window separator spans style zero characters, so they paint nothing |
+| `@tmux2k-left-plugins` | `session` — directory and git state in the starship prompt |
 | `@tmux2k-right-plugins` | `cpu ram time` — clicking cpu opens btop; ram's popup is pinned to btop too |
 | `@tmux2k-time-format` | `%a %H:%M` — no seconds: a seconds clock pins the status bar to a 1Hz re-render |
 | Window cycling | root `S-Left` / `S-Right` — `previous-window` / `next-window`, no prefix |
@@ -36,7 +37,7 @@
 Load order:
 
 1. Base tmux settings.
-2. The tmux2k options — theme, the right-side plugin list, the btop popup pin and the clock format.
+2. The tmux2k options — theme, the left and right plugin lists, the btop popup pin and the clock format.
 3. The theme pick's `tmux.conf` (`source-file -q`; an absent pick = the onedark fallback).
 4. The tmux2k plugin (`run-shell`).
 
@@ -65,4 +66,5 @@ literals — one pin, one owner) and the checkout rides the store:
 
 `modules/terminal/tmux/verify/tmux.sh` — the binary runs, the managed
 config and its XDG symlink are deployed, the plugin checkout is in place, an
-isolated server parses the config and carries the tmux2k options.
+isolated server parses the config and carries the tmux2k options (the left
+side: the session alone).

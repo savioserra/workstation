@@ -6,7 +6,7 @@
 # | terminal-prompt.nix | starship, its theme consumer, ble.sh |
 # | terminal-mosh.nix | mosh and the session-vars mosh-server wrapper |
 # | terminal-btop.nix | btop and its theme consumer |
-# | tmux/tmux.nix | the tmux multiplexer, the tmux2k status bar, the file browser, the theme consumer |
+# | tmux/tmux.nix | the tmux multiplexer, the tmux2k status bar, the theme consumer |
 { wsLib, ... }:
 {
   imports = [

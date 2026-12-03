@@ -13,11 +13,6 @@
     let
       ws = wsLib.capability { inherit config lib pkgs; };
 
-      # the file browser the status bar's cwd segment opens: the
-      # substrate's own copy, linked into the user-local bin (the tmux2k
-      # popup handler puts that directory first on the popup's PATH)
-      yazi = pkgs.yazi;
-
       # tmux2k renders the status bar from its options. The plugin rides a
       # pinned checkout (the tree is scripts, no build) — one pin, one owner.
       tmux2k = pkgs.fetchFromGitHub {
@@ -52,11 +47,6 @@
             ".config/tmux/tmux.conf".source =
               config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/.tmux.conf";
             ".tmux/plugins/tmux2k".source = tmux2k;
-            # the file browser the cwd segment opens: a link in the
-            # user-local bin, not a profile package — a profile package
-            # collides with any other yazi in the per-user profile, and
-            # the popup handler prepends this directory to PATH
-            ".local/bin/yazi".source = "${yazi}/bin/yazi";
           };
         }
         {
