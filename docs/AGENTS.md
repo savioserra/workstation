@@ -1,10 +1,8 @@
 # Documentation instructions
 
-- Write reference documentation, not chronological or decision-process narrative.
-- Prefer tables, invariants, commands, paths, and dependency diagrams.
-- Describe current behavior only; history lives in Git.
-- Keep installation/daily use in `README.md`, detailed checks in `testing.md`, lifecycle/capability contracts in `capabilities.md`, home state law in `home-state.md`, and pins in `tools.md`.
+- A doc carries what the code cannot say: purpose, laws that span modules, operator steps outside the tree, external constraints, what a lane cannot prove.
+- What the code does is read in the code. No option values, versions, settings tables, file inventories, tool or consumer lists in a doc — a restated list drifts from the code it copies. Point at the owning path, or give the command that answers (`workstation help`, `workstation selected`, `git grep …`).
+- A reason tied to one line is a comment beside that line, not a doc entry.
+- Tables, bullets and commands; current behavior only, history lives in Git.
 - Root `AGENTS.md` is the short operating contract; scoped files add local rules only. `index.md` is navigation, not another policy list.
-- Link to the owning reference instead of copying long lists.
 - Update path references in the same change as code moves.
-- Do not preserve obsolete architecture reports in active docs; Git history is the archive.

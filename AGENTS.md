@@ -17,7 +17,8 @@ Read the nearest scoped `AGENTS.md` and follow the owning reference:
 | Home state law | [docs/home-state.md](docs/home-state.md) |
 | Checks and acceptance limits | [docs/testing.md](docs/testing.md) |
 | Editor | [docs/nvim.md](docs/nvim.md) |
-| Secret handling / tool inventory | [docs/secrets.md](docs/secrets.md) / [docs/tools.md](docs/tools.md) |
+| Secret handling / tool sourcing | [docs/secrets.md](docs/secrets.md) / [docs/tools.md](docs/tools.md) |
+| Writing docs | [docs/AGENTS.md](docs/AGENTS.md) |
 
 ## Operating contract
 
@@ -34,6 +35,7 @@ Read the nearest scoped `AGENTS.md` and follow the owning reference:
   do not ship in code — no phase-named files, options, config keys or
   commit messages survive to the merged tree.
 - Work is done only when its declared surface exists at git HEAD: uncommitted scratch work is not a done state; the reviewer verifies the surface at HEAD before accepting.
+- Docs carry only what the code cannot say: purpose, laws across modules, operator steps outside the tree, external constraints, what a lane cannot prove. What the code does is read in the code — no restated values, versions, inventories or settings in a doc; a reason tied to one line is a comment beside that line.
 
 ## Required checks
 
@@ -51,11 +53,10 @@ declared surface. Native Linux and macOS arm64 acceptance stays explicit.
 
 | Change | Required updates |
 | --- | --- |
-| Tool version | `flake.lock` (`nix flake update`), `docs/tools.md` |
-| Neovim version | `flake.lock`, `docs/tools.md` |
-| Hermes Agent pin | `hermesRev` + hash in `modules/agent/hermes-pin.nix`, `docs/tools.md` |
-| Managed Hermes skill | `modules/agent/skills/<name>/`, the `programs.hermes.skills` entry, `modules/agent/verify/hermes.sh`, `docs/capabilities.md` |
-| Capability | `modules/<domain>/` (module + payload bytes co-located), tests, docs |
+| Tool or Neovim version | `flake.lock` (`nix flake update`) |
+| Hermes Agent pin | `hermesRev` + hash in `modules/agent/hermes-pin.nix` |
+| Managed Hermes skill | `modules/agent/skills/<name>/`, the `programs.hermes.skills` entry, `modules/agent/verify/hermes.sh` |
+| Capability | `modules/<domain>/` (module + payload bytes co-located), tests; a doc only for what the code cannot say |
 | Neovim language | the language entry in the language domain's module, lockfiles if needed, behavior case |
 | Removed deployed source | drop the declaration: the generation diff removes what the file plane owned |
 | New platform condition | canonical asset metadata, capability support, CI/test coverage |
