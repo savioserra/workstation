@@ -254,7 +254,7 @@ writeShellScriptBin "workstation-e2e" ''
     || fail "pre-existing rc file" ".bashrc is not the managed link"
   pass "pre-existing rc file moved aside by the first switch"
 
-  step "shell init (home-manager programs: eza, starship, direnv, the op env, the editor env)"
+  step "shell init (home-manager programs: eza, ble.sh, starship, direnv, the op env, the editor env)"
   grep -q "alias -- ls='eza -lh'\|alias ls='eza -lh'" "$home/.bashrc" \
     || fail "shell init" ".bashrc carries no eza ls alias"
   grep -q 'starship init bash' "$home/.bashrc" \
@@ -262,6 +262,9 @@ writeShellScriptBin "workstation-e2e" ''
   grep -q 'starship init zsh' "$home/.zshrc" \
     || fail "shell init" ".zshrc carries no starship init"
   starship_line=$(grep -n 'starship init bash' "$home/.bashrc" | head -n 1 | cut -d: -f1)
+  blesh_line=$(grep -n 'blesh/ble.sh --attach=prompt' "$home/.bashrc" | head -n 1 | cut -d: -f1)
+  [ -n "$blesh_line" ] && [ "$blesh_line" -lt "$starship_line" ] \
+    || fail "shell init" "the ble.sh load does not precede the starship init"
   direnv_line=$(grep -n 'direnv.* hook bash' "$home/.bashrc" | head -n 1 | cut -d: -f1)
   [ -n "$direnv_line" ] && [ "$direnv_line" -gt "$starship_line" ] \
     || fail "shell init" "the bash direnv hook does not follow the starship init"
@@ -270,6 +273,13 @@ writeShellScriptBin "workstation-e2e" ''
     || fail "shell init" "the session variables .profile sources carry no op env"
   [ -r "$home/.config/starship.toml" ] \
     || fail "shell init" "the starship config did not deploy"
+  starship_bin=$(find_client starship) || fail "shell init" "starship is not on PATH"
+  out=$(cd "$home" && STARSHIP_CONFIG="$home/.config/starship.toml" STARSHIP_LOG=warn "$starship_bin" prompt 2>&1)
+  case "$out" in
+    *WARN* | *ERROR*) fail "shell init" "the starship config renders with warnings: $out" ;;
+    *λ*) ;;
+    *) fail "shell init" "the starship prompt carries no λ character: $out" ;;
+  esac
   [ -d "$home/.local/share/fonts/JetBrainsMonoNerdFont" ] \
     || fail "shell init" "the nerd font tree did not deploy"
   pass "shell init"
@@ -337,6 +347,8 @@ writeShellScriptBin "workstation-e2e" ''
     || fail "theme plane" "the hermes light skin did not render from the light tokens"
   grep -q 'config set display.skin "workstation-$THEME"' "$(readlink -f "$wt")" \
     || fail "theme plane" "the pick does not switch the hermes skin"
+  grep -qx 'accent = "#023c75"' "$home/.config/starship.toml" \
+    || fail "theme plane" "the starship palette did not follow the light pick"
   out=$("$home/.local/bin/nvim" --headless -c "lua io.stdout:write('BG=' .. vim.o.background .. '\n')" -c 'qa!' 2>/dev/null)
   case "$out" in
     *BG=light*) ;;

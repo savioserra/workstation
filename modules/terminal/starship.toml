@@ -1,35 +1,119 @@
-# Managed by the workstation foundation domain: the lean cyan prompt —
-# directory (repo root bold), git branch/status, one character glyph.
-# Plain named colors; the git_status glyphs are Nerd Font glyphs.
+# The workstation prompt: bracketed segments over two lines.
+# | Line | Left | Right |
+# | --- | --- | --- |
+# | context | [dir][branch][*⇡⇣≡][rebase n/m] | [+added-deleted][runtime vX][exit][user@host over SSH] |
+# | input | λ, err-colored after a failed command | |
+# Styles name palette roles; the render appends [palettes.workstation].
+# Glyphs: TOML \u escapes of the upstream Nerd Font Symbols preset.
+"$schema" = 'https://starship.rs/config-schema.json'
+palette = "workstation"
 add_newline = true
 command_timeout = 200
-format = "[$directory$git_branch$git_status]($style)$character"
+format = """
+$directory\
+$git_branch\
+$git_status\
+$git_state\
+$fill\
+$git_metrics\
+$nodejs\
+$golang\
+${custom.elixir}\
+$package\
+$status\
+${custom.ssh}\
+$line_break\
+$character"""
+
+[fill]
+symbol = " "
 
 [character]
-error_symbol = "[✗](bold cyan)"
-success_symbol = "[❯](bold cyan)"
+success_symbol = "[\u03bb](bold accent)"
+error_symbol = "[\u03bb](bold err)"
 
 [directory]
+format = '\[[$path]($style)[$read_only]($read_only_style)\]'
+repo_root_format = '\[[$repo_root]($repo_root_style)[$path]($style)[$read_only]($read_only_style)\]'
 truncation_length = 2
 truncation_symbol = "…/"
-repo_root_style = "bold cyan"
-repo_root_format = "[$repo_root]($repo_root_style)[$path]($style)[$read_only]($read_only_style) "
+style = "accent"
+repo_root_style = "bold accent"
+read_only = " \U000F033E"
+read_only_style = "err"
 
 [git_branch]
-format = "[$branch]($style) "
-style = "italic cyan"
+symbol = "\uF418 "
+format = '\[[$symbol$branch]($style)\]'
+style = "shortcut"
 
 [git_status]
-format     = '[$all_status]($style)'
-style      = "cyan"
-ahead      = "⇡${count} "
-diverged   = "⇕⇡${ahead_count}⇣${behind_count} "
-behind     = "⇣${count} "
-conflicted = " "
-up_to_date = " "
-untracked  = "? "
-modified   = " "
-stashed    = ""
-staged     = ""
-renamed    = ""
-deleted    = ""
+format = '(\[[(*$conflicted$untracked$modified$staged$renamed$deleted)]($style)[($ahead_behind$stashed)](accent)\])'
+style = "warn"
+conflicted = "\u200B"
+untracked = "\u200B"
+modified = "\u200B"
+staged = "\u200B"
+renamed = "\u200B"
+deleted = "\u200B"
+ahead = "⇡${count}"
+behind = "⇣${count}"
+diverged = "⇡${ahead_count}⇣${behind_count}"
+stashed = "≡"
+up_to_date = ""
+
+[git_state]
+format = '\[[$state( $progress_current/$progress_total)]($style)\]'
+style = "warn"
+
+[git_metrics]
+disabled = false
+format = '(\[([+$added]($added_style))([-$deleted]($deleted_style))\])'
+added_style = "ok"
+deleted_style = "err"
+
+[nodejs]
+symbol = "\uE718 "
+format = '\[[$symbol($version)]($style)\]'
+style = "ok"
+
+[golang]
+symbol = "\uE627 "
+format = '\[[$symbol($version)]($style)\]'
+style = "accent"
+
+[elixir]
+disabled = true
+
+# elixir: the mise pin (`mise current`), no BEAM boot per prompt
+[custom.elixir]
+detect_files = ["mix.exs"]
+command = "mise current elixir 2>/dev/null | sed 's/-otp.*//'"
+shell = ["sh"]
+format = "(\\[[\uE62D v$output]($style)\\])"
+style = "shortcut"
+
+[package]
+symbol = "\U000F03D7 "
+format = '\[[$symbol$version]($style)\]'
+style = "muted"
+
+[status]
+disabled = false
+symbol = "\u2717 "
+format = '\[[$symbol$status]($style)\]'
+style = "err"
+
+[username]
+disabled = true
+
+[hostname]
+disabled = true
+
+# user@host while SSH_CONNECTION is set
+[custom.ssh]
+when = true
+command = '[ -n "$SSH_CONNECTION" ] && printf "%s@%s" "$(id -un)" "$(uname -n | cut -d. -f1)"'
+shell = ["sh"]
+format = "(\\[[\uEB01 $output]($style)\\])"
+style = "muted"

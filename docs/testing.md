@@ -65,7 +65,8 @@ The lane map — which lane proves what:
   composed profile.lua is a lua CHUNK, the regression the boot smoke
   owns, the lazy-lock merge, the theme plane (rendered themes, the seeded
   pick, the switcher, the pick across an apply), the language profile,
-  the shell init (eza, starship, the direnv hook after the prompt, the
+  the shell init (eza, ble.sh before the prompt, the starship prompt render,
+  the direnv hook after the prompt, the
   op env, the editor env), the tools running, the mise plane (the config
   pins, the activation after the direnv hook, the go/pnpm installs), the agent
   skills at pinned versions, the foundation plane, the

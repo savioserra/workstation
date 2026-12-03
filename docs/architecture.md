@@ -58,7 +58,7 @@ staged entry).
   OS-package-manager installation of managed tools.
 - **Foundation inventory.** bash and zsh through home-manager's
   `programs.*` modules + fd, rg, lazygit, tree-sitter, op,
-  btop, the JetBrainsMono Nerd Font + eza, starship, harlequin+hsql
+  btop, the JetBrainsMono Nerd Font + eza, starship, ble.sh, harlequin+hsql
   (nixpkgs) + the tailscale transport (system legs: `services.tailscale`;
   standalone-HM linux legs: the CLI in `home.packages`, tailscaled the
   substrate's own systemd unit; another tailscale install stops the apply,

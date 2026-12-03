@@ -304,7 +304,16 @@ and sorted, never hidden.
   pick across an apply). Hosts: all. [theme](theme.md)
 
 ### `terminal`
-- `programs.eza` (`ls` = `eza -lh`, `home.shellAliases`), `programs.starship` + `.config/starship.toml`.
+- `programs.eza` (`ls` = `eza -lh`, `home.shellAliases`).
+- The prompt: `programs.starship` + `.config/starship.toml`, a theme
+  consumer (`[palettes.workstation]` from the pick's roles; ANSI names with
+  `theme` off).
+  - Two lines: `[dir][branch][git status]`, then right-aligned
+    `[+added-deleted][node][go][elixir][package][exit code][user@host over SSH]`;
+    `λ` on the input line, red after a failed command.
+  - Runtimes from the mise toolchains on PATH; elixir from `mise current`.
+  - ble.sh (bash): loaded before the starship init; a past prompt trims to
+    its `λ` line while the directory stays the same.
 - mosh: `home.packages` (all legs), `programs.mosh.enable` (NixOS legs); the
   `mosh` wrapper's `--server` sources the remote home-manager session vars
   (`~/.nix-profile/etc/profile.d/hm-session-vars.sh`, the per-user profile's
