@@ -18,6 +18,10 @@ from pathlib import Path
 _RUNNER = Path(__file__).with_name("runner.py")
 _KINDS = ["text", "password", "number", "confirm", "select", "radio", "multiselect", "message", "document"]
 
+TMUX = "@tmux@"
+if TMUX.startswith("@"):
+    TMUX = shutil.which("tmux") or "tmux"
+
 _FIELD = {
     "type": "object",
     "properties": {
@@ -85,21 +89,34 @@ SCHEMA = {
 
 
 def _tmux(*args: str, timeout: float = 10) -> subprocess.CompletedProcess:
-    return subprocess.run(["tmux", *args], check=False, capture_output=True, text=True, timeout=timeout)
+    return subprocess.run([TMUX, *args], check=False, capture_output=True, text=True, timeout=timeout)
+
+
+def _target() -> tuple[str, str] | None:
+    """The popup's client and pane: the most recently active client attached to the server.
+
+    | Agent host | Clients considered |
+    | --- | --- |
+    | a process inside a pane (`TMUX_PANE` set) | the pane's session |
+    | the gateway (no tmux env) | every client on the default socket |
+    """
+    pane = os.environ.get("TMUX_PANE", "")
+    scope = ["-t", _tmux("display-message", "-p", "-t", pane, "#{session_name}").stdout.strip()] if pane else []
+    if scope == ["-t", ""]:
+        return None
+    rows = _tmux("list-clients", *scope, "-F", "#{client_activity} #{client_name} #{pane_id}", timeout=3).stdout
+    clients = sorted((row.split() for row in rows.splitlines() if len(row.split()) == 3), reverse=True)
+    if not clients:
+        return None
+    _, client, active = clients[0]
+    return client, pane or active
 
 
 def _available() -> bool:
-    return bool(os.environ.get("TMUX")) and shutil.which("tmux") is not None
-
-
-def _client(pane: str) -> str | None:
-    """The most recently active client attached to the pane's session."""
-    session = _tmux("display-message", "-p", "-t", pane, "#{session_name}").stdout.strip()
-    if not session:
-        return None
-    rows = _tmux("list-clients", "-t", session, "-F", "#{client_activity} #{client_name}").stdout.split()
-    pairs = sorted(zip(rows[0::2], rows[1::2]), reverse=True)
-    return pairs[0][1] if pairs else None
+    try:
+        return _target() is not None
+    except (OSError, subprocess.SubprocessError):
+        return False
 
 
 def _cache_dir() -> Path:
@@ -167,10 +184,10 @@ def _run(args: dict, steps: list) -> dict:
     fields = [f for s in steps for f in s["fields"]]
     timeout = int(args.get("timeout") or (900 if len(steps) > 1 else 600))
 
-    pane = os.environ.get("TMUX_PANE", "")
-    client = _client(pane) if pane else None
-    if not client:
-        return {"error": "no tmux client attached to this session; the popup needs a visible client"}
+    target = _target()
+    if not target:
+        return {"error": "no tmux client attached; the popup needs a visible client"}
+    client, pane = target
 
     work = Path(tempfile.mkdtemp(prefix="form-", dir=_cache_dir()))
     spec, result = work / "spec.json", work / "result.json"

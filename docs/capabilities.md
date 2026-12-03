@@ -198,10 +198,12 @@ and sorted, never hidden.
   config.yaml ensure. `questionnaire` (`modules/agent/plugins/questionnaire`):
   the `questionnaire` tool (one form) and the `multistep` tool (steps with
   Next/Back and `when` gates) — whiptail (store `newt`) in a
-  `display-popup` modal over the session's pane; kinds text, password,
+  `display-popup` modal, through the store `tmux` on the default socket,
+  on the most recently active client (the pane's session when the agent
+  host runs in a pane; every client for the gateway); kinds text, password,
   number, confirm, select, radio, multiselect, message, document; a review
-  screen before submit; password answers as 0600 file paths; hidden
-  outside tmux.
+  screen before submit; password answers as 0600 file paths; hidden with
+  no tmux client attached.
 - Skills: `programs.hermes.skills` — one store entry symlink per target
   profile (`default` → `~/.hermes/skills`; named →
   `~/.hermes/profiles/<name>/skills`). The skills parent stays hot
