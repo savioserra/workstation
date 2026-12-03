@@ -24,6 +24,10 @@ TMUX = "@tmux@"
 if TMUX.startswith("@"):
     TMUX = shutil.which("tmux") or "tmux"
 
+PYTHON = "@python@"
+if PYTHON.startswith("@"):
+    PYTHON = sys.executable
+
 _FIELD = {
     "type": "object",
     "properties": {
@@ -201,10 +205,10 @@ def _run(args: dict, steps: list) -> dict:
             "-E",
             "-B",
             "-w",
-            "80%",
+            "100%",
             "-h",
-            "70%",
-            sys.executable,
+            "100%",
+            PYTHON,
             str(_RUNNER),
             str(spec),
             str(result),

@@ -48,6 +48,7 @@
             chmod -R u+w $out
             substituteInPlace $out/runner.py --replace-fail @whiptail@ ${lib.getExe' pkgs.newt "whiptail"}
             substituteInPlace $out/__init__.py --replace-fail @tmux@ ${lib.getExe pkgs.tmux}
+            substituteInPlace $out/__init__.py --replace-fail @python@ ${lib.getExe pkgs.python3}
           '';
         };
 

@@ -197,10 +197,12 @@ and sorted, never hidden.
   `~/.hermes/plugins/<name>`, listed in `plugins.enabled` by the
   config.yaml ensure. `questionnaire` (`modules/agent/plugins/questionnaire`):
   the `questionnaire` tool (one form) and the `multistep` tool (steps with
-  Next/Back and `when` gates) — whiptail (store `newt`) in a
-  `display-popup` modal, through the store `tmux` on the default socket,
+  Next/Back and `when` gates) — whiptail (store `newt`) in a full-screen
+  `display-popup`, through the store `tmux` on the default socket,
   on the most recently active client (the pane's session when the agent
-  host runs in a pane; every client for the gateway); kinds text, password,
+  host runs in a pane; every client for the gateway); text answers in a
+  word-wrapping entry (curses, store `python3`, whiptail colors); labels
+  wrapped and list rows clipped to the dialog width; kinds text, password,
   number, confirm, select, radio, multiselect, message, document; a review
   screen before submit; password answers as 0600 file paths; no deadline
   (the executor's tool deadline lifted through the tool's deadline floor);
