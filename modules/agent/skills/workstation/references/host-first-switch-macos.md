@@ -103,6 +103,26 @@ NEXT gate.
   change needs one direct `sudo darwin-rebuild switch --flake <ref>#<key>`
   --override-input machine-files path:$PWD/hosts/local` (SKILL.md, driver
   contract rule); every later switch is `workstation apply --system`.
+  The key: `jq -r '"\(.user)@\(.host)"' hosts/local/machine.json` (an eval
+  of `#workstation.keys.system` can sit silent for minutes fetching inputs).
+- A stale mac's checkout can carry local `lock: nixpkgs …` commits: an old
+  generation's `update` committed a lock bump, then died on the eval, every
+  run. `git diff --stat origin/main HEAD` (flake.lock only) before `git reset
+  --hard origin/main`, and tell the operator not to rerun `workstation
+  update` until the direct switch lands — each rerun mints another commit.
+- A machine-file setting for an option origin removed (`settings.programs.hermes.a2a`)
+  fails the eval with `option … does not exist`: back the machine file up,
+  `jq 'del(…)'` the key, rebuild — no backward-compat shim.
+- A switch that "hangs" at `fetching source` / `unpacking source archive`:
+  diagnose over a second channel (`ssh <host>` non-interactive; give full
+  paths — `/usr/sbin/iostat`, `/usr/sbin/diskutil`; macOS has no `timeout`)
+  before anyone hits Ctrl-C. A daemon worker in state `U` with disk0 at
+  ~12k tps and `storagekitd` hot = a near-full APFS container purging;
+  `df` hangs then too. Let it run, then free space.
+- Freeing space: `sudo nix-collect-garbage -d` (system profiles) plus the
+  user's `nix-collect-garbage -d` (the home-manager profile) — it drops
+  every rollback. Shells started on the old generation then fail their
+  hooks on collected store paths: `exec bash -l`.
 - Pulling main mid-landing (a card worker is committing a restructure)
   leaves the checkout in a state whose eval fails with phantom paths —
   check the card status and re-pull only after the landing card completes.
