@@ -23,7 +23,7 @@ WORKSTATION_JQ=$(command -v jq 2>/dev/null) ||
 export WORKSTATION_JQ
 jq=$WORKSTATION_JQ
 
-root=$(mktemp -d "${TMPDIR:-/tmp}/shim-dispatch.XXXXXX")
+root=$(CDPATH='' cd -P "$(mktemp -d "${TMPDIR:-/tmp}/shim-dispatch.XXXXXX")" && pwd -P)
 trap 'rm -rf "$root"' EXIT
 stub_dir=$root/stub
 mkdir -p "$stub_dir"
@@ -293,7 +293,14 @@ case $prompt in
 esac
 STUB
 chmod +x "$stub_dir/whiptail"
+# the home-plane first activation on any runner: the darwin branch is a real sudo
+cat >"$stub_dir/uname" <<'STUB'
+#!/bin/sh
+case $1 in -s) echo Linux ;; *) exec /usr/bin/uname "$@" ;; esac
+STUB
+chmod +x "$stub_dir/uname"
 out=$(WORKSTATION_FLAKE=$fa "$shim" init) || fail 'init through the first activation must succeed'
+rm -f "$stub_dir/uname"
 printf '%s\n' "$out" | grep -q 'workstation: applied' || fail 'init must report the applied first switch'
 grep -Fq '#homeConfigurations."testuser@applyhost".activationPackage' "$root/stub.log" ||
 	fail 'the first activation must build the captured key'
