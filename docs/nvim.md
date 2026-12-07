@@ -14,6 +14,9 @@ activation.
 
 ## Restoring the locks
 
+- Every switch: all three, headless (`nvimSync` activate routine, `modules/editor/editor-sync.nix`)
+- By hand:
+
 | State | File | Restore |
 | --- | --- | --- |
 | Plugins | `lazy-lock.json` | `:Lazy restore` |

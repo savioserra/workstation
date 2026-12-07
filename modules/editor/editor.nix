@@ -4,11 +4,13 @@
 # | editor.nix | neovim, the language entry type, the editor variables |
 # | editor-config.nix | the nvim config tree with the composed language profile, deployed writable and pruned by the managed list |
 # | editor-lazy-lock.nix | the lazy-lock merge over the payload baseline |
+# | editor-sync.nix | the post-switch headless sync: plugins, Mason tools, Tree-sitter parsers |
 { wsLib, ... }:
 {
   imports = [
     ./editor-config.nix
     ./editor-lazy-lock.nix
+    ./editor-sync.nix
   ];
 
   flake.modules.homeManager.editor =
