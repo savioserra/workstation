@@ -7,6 +7,7 @@ Owned by `modules/theme/`.
 workstation theme              # the current pick
 workstation theme list         # every theme, the pick starred
 workstation theme <name>       # pick: applied at once, kept across applies
+workstation theme toggle       # the other appearance (the tmux bar's switch)
 ```
 
 ## Laws

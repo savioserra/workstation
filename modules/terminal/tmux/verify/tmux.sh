@@ -40,7 +40,10 @@ left=$(tmux -L "$socket" show-options -gv @tmux2k-left-plugins 2>/dev/null || tr
 border=$(tmux -L "$socket" show-options -gv pane-border-format 2>/dev/null || true)
 tmux -L "$socket" kill-server >/dev/null 2>&1 || true
 [ -n "$theme" ] || fail "the tmux2k options did not parse (the config carries no @tmux2k-theme)"
-[ "$left" = session ] || fail "the status bar's left side carries '$left', not the session alone"
+case $left in
+session | 'theme-switch session') ;;
+*) fail "the status bar's left side carries '$left', not the session (after the theme switch)" ;;
+esac
 case $border in
 *'#{@workstation-context}'*) ;;
 *) fail "the pane border carries no prompt context (@workstation-context)" ;;

@@ -187,7 +187,7 @@ writeShellScriptBin "workstation-e2e" ''
   esac
   pass "hsql skill version"
 
-  step "tmux plane (the managed config, the tmux2k plugin, an isolated server parses it, the session-only left side)"
+  step "tmux plane (the managed config, the tmux2k plugin, an isolated server parses it, the left side: the theme switch and the session)"
   tconf="$home/.tmux.conf"
   [ -r "$tconf" ] \
     || fail "tmux plane" "$tconf missing"
@@ -206,8 +206,8 @@ writeShellScriptBin "workstation-e2e" ''
   status_left=$("$tmux_bin" -L e2e-tmux show-options -gv status-left 2>/dev/null || true)
   "$tmux_bin" -L e2e-tmux kill-server >/dev/null 2>&1 || true
   left_plugins=$(printf '%s' "$status_left" | grep -o 'plugins/[a-z-]*\.sh' | sort -u | tr '\n' ' ')
-  [ "$left_plugins" = "plugins/session.sh " ] \
-    || fail "tmux plane" "the status bar's left side renders '$left_plugins', not the session alone"
+  [ "$left_plugins" = "plugins/session.sh plugins/theme-switch.sh " ] \
+    || fail "tmux plane" "the status bar's left side renders '$left_plugins', not the theme switch and the session"
   pass "tmux plane"
 
   step "pre-existing rc file moved aside by the first switch"
@@ -328,6 +328,25 @@ writeShellScriptBin "workstation-e2e" ''
   "$wt" set nope 2>/dev/null || rc=$?
   [ "$rc" = 2 ] \
     || fail "theme plane" "an unknown theme must exit 2 (got $rc)"
+  # the bar's switch: tmux2k's click handler on the switch's range flips the pick
+  PATH="$(dirname "$tmux_bin"):$PATH" "$tmux_bin" -L e2e-click -f "$tconf" new-session -d 'sleep 60' \
+    || fail "theme plane" "no tmux server for the switch click"
+  click_sock=$("$tmux_bin" -L e2e-click display -p '#{socket_path}')
+  TMUX="$click_sock,0,0" PATH="$(dirname "$tmux_bin"):$PATH" \
+    "$home/.tmux/plugins/tmux2k/lib/popup_handler.sh" left 0 160 'user|theme-switch' \
+    || fail "theme plane" "the switch's click handler failed"
+  i=0
+  while [ "$("$wt" current)" != dark ] && [ $i -lt 40 ]; do
+    sleep 0.25
+    i=$((i + 1))
+  done
+  "$tmux_bin" -L e2e-click kill-server >/dev/null 2>&1 || true
+  [ "$("$wt" current)" = dark ] \
+    || fail "theme plane" "a click on the bar's switch did not flip light to dark"
+  "$wt" toggle >/dev/null \
+    || fail "theme plane" "workstation-theme toggle failed"
+  [ "$("$wt" current)" = light ] \
+    || fail "theme plane" "the toggle did not flip dark back to light"
   pass "theme plane"
 
   step "prompt context in the pane border (in a tmux pane: the prompt drops the runtimes and user@host, the border carries them in the pick's colors)"
@@ -461,7 +480,7 @@ writeShellScriptBin "workstation-e2e" ''
   step "the running tmux server follows the apply (the managed config sourced)"
   live_left=$("$tmux_bin" show-options -gv @tmux2k-left-plugins 2>/dev/null || true)
   "$tmux_bin" kill-server >/dev/null 2>&1 || true
-  [ "$live_left" = session ] \
+  [ "$live_left" = 'theme-switch session' ] \
     || fail "the running tmux server follows the apply" "the server carries '$live_left' as its left plugins, not the managed config's"
   pass "the running tmux server follows the apply"
 

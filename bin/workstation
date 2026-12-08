@@ -33,7 +33,8 @@ selection (per-machine capability flags, hosts/local/machine.json settings):
 
 theme (the palette nvim and every theme consumer follow):
   theme [<name>]  pick a theme — applied at once, kept across applies;
-                  bare prints the current one; `theme list` shows them all
+                  bare prints the current one; `theme list` shows them all;
+                  `theme toggle` flips light/dark (the tmux bar's switch)
 
 reads (nix eval over #workstation.report.<verb>):
   status          counts and the capability paths

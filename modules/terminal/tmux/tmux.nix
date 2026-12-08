@@ -14,13 +14,19 @@
       ws = wsLib.capability { inherit config lib pkgs; };
 
       # tmux2k renders the status bar from its options. The plugin rides a
-      # pinned checkout (the tree is scripts, no build) — one pin, one owner.
-      tmux2k = pkgs.fetchFromGitHub {
+      # pinned checkout (the tree is scripts, no build) — one pin, one owner;
+      # the workstation's own plugin (theme-switch) joins its plugins dir
+      tmux2kSrc = pkgs.fetchFromGitHub {
         owner = "2KAbhishek";
         repo = "tmux2k";
         rev = "d8c5c2924c557835f984dd44eb71315b897bc4f5";
         hash = "sha256-++FpnS/N9OHGhWjnD/Q0Dhwd+S3wNRr7R9ArZKBwpwA=";
       };
+      tmux2k = pkgs.runCommand "tmux2k-workstation" { } ''
+        cp -r ${tmux2kSrc} $out
+        chmod -R u+w $out
+        install -m 0755 ${./files/tmux2k-theme-switch.sh} $out/plugins/theme-switch.sh
+      '';
 
       # the drain: tmux takes the terminal for its own prompt, so the
       # wrapper reads the reply and hands the terminal back
@@ -141,6 +147,11 @@
                   set -g @tmux2k-message-fg '${p.bg}'
                   set -g @tmux2k-pane-border '${p.chrome}'
                   set -g @tmux2k-pane-active-border '${p.accent}'
+                  # the light/dark switch left of the session: a click flips the pick
+                  set -g @tmux2k-left-plugins 'theme-switch session'
+                  set -g @tmux2k-theme-switch-colors 'purple text'
+                  set -g @tmux2k-theme-switch-popup-type 'direct'
+                  set -g @tmux2k-theme-switch-popup-cmd '${config.workstation.theme.program}/bin/workstation-theme toggle >/dev/null 2>&1'
                 '';
               # every pick and every apply: the running server re-reads the
               # managed config — its options, the pick (its source-file), the

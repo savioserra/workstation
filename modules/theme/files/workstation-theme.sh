@@ -5,6 +5,7 @@
 # | (bare), current | the picked theme |
 # | list | every theme of this generation, the pick starred |
 # | <name>, set <name> | re-link $STATE/current to $THEMES/<name>, reload the consumers |
+# | toggle | pick the other appearance: the theme named after it, else its first theme |
 # | seed | link the default when no live pick exists, reload the consumers |
 # | reload | the consumers re-read their files |
 #
@@ -31,10 +32,40 @@ pick() {
 	mv -Tf "$current.new" "$current"
 }
 
+# a theme's appearance (dark | light) from its tokens
+appearance() {
+	grep -o '"appearance":"[a-z]*"' "$THEMES/$1/tokens.json" 2>/dev/null | cut -d'"' -f4
+}
+
 verb=${1:-current}
 case "$verb" in
 current)
 	picked || die 'no theme picked — run: workstation theme <name>'
+	;;
+toggle)
+	[ $# -eq 1 ] || die 'usage: workstation theme toggle' 2
+	now=$(picked) || die 'no theme picked — run: workstation theme <name>'
+	case $(appearance "$now") in
+	dark) want=light ;;
+	light) want=dark ;;
+	*) die "theme '$now' carries no appearance" ;;
+	esac
+	name=
+	if [ "$(appearance "$want")" = "$want" ]; then
+		name=$want
+	else
+		for dir in "$THEMES"/*/; do
+			dir=${dir%/}
+			if [ "$(appearance "${dir##*/}")" = "$want" ]; then
+				name=${dir##*/}
+				break
+			fi
+		done
+	fi
+	[ -n "$name" ] || die "no $want theme in this generation" 2
+	pick "$name"
+	reload_consumers
+	printf 'workstation: theme %s\n' "$name"
 	;;
 list)
 	now=$(picked || true)
@@ -63,7 +94,7 @@ set | *)
 		[ $# -eq 2 ] || die 'usage: workstation theme set <name>' 2
 		name=$2
 	else
-		[ $# -eq 1 ] || die 'usage: workstation theme [list | current | <name>]' 2
+		[ $# -eq 1 ] || die 'usage: workstation theme [list | current | toggle | <name>]' 2
 		name=$verb
 	fi
 	pick "$name"

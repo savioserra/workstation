@@ -34,7 +34,10 @@
 
       program = ws.script {
         name = "workstation-theme";
-        inputs = [ pkgs.coreutils ];
+        inputs = [
+          pkgs.coreutils
+          pkgs.gnugrep
+        ];
         prelude = ''
           THEMES=${home}/.local/share/workstation/themes
           STATE=${home}/.local/state/workstation/theme
@@ -49,6 +52,14 @@
       };
     in
     {
+      options.workstation.theme.program = lib.mkOption {
+        type = lib.types.package;
+        readOnly = true;
+        default = program;
+        defaultText = lib.literalMD "the `workstation-theme` program";
+        description = "The pick's program (`bin/workstation-theme`): consumers that flip or read the pick call it by store path.";
+      };
+
       config = ws.whenOn "theme" {
         home.packages = [ program ];
         # the theme tree and the consumer links: the state path belongs to
