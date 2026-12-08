@@ -166,6 +166,15 @@
   not `.bashrc`; a test asserting session env greps the sourced file
   (`grep -o '/nix/store/[^"]*hm-session-vars.sh' .profile`), not `.profile`.
   `programs.eza` adds its own la/ll/lla/lt aliases.
+- **Nix strings carry no escape bytes**: the `\u001b` and `\x1b` forms are
+  kept literally (the backslash is dropped, no error). A payload that must
+  carry escape bytes takes them from the JSON parser:
+  `builtins.fromJSON` on a string holding the JSON escape.
+- **The session env file runs once**: `hm-session-vars.sh` returns early once
+  `__HM_SESS_VARS_SOURCED` is set, and the variable is exported. The tmux
+  server inherits it, so a pane's shell never re-runs that file: a per-shell
+  condition (`$TMUX_PANE`, `$SSH_CONNECTION`) belongs in `initExtra` /
+  `initContent`, never in `sessionVariablesExtra`.
 - **Shell snippets for rc files are nix strings, not `.sh` payload files**: a
   `.sh` file gets shellchecked by the battery and needs directive comments,
   which `builtins.readFile` then pastes into every user's rc file.

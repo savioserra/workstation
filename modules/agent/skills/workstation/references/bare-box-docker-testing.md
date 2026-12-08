@@ -66,6 +66,10 @@ driven by hand before merge:
   sed/awk absence is the image being barer than any real host — `nix
   profile install nixpkgs#gnused nixpkgs#gawk` in the container, not a
   product change.
+- The `nixos/nix` image carries only grep, cut, tr, cat, head and od: no
+  sed, no awk, no python. The E2E driver's own PATH is
+  `/run/current-system/sw/bin` — the initTools (gnused, gawk) reach a step
+  only when it puts them on the PATH itself.
 - NEVER `docker commit` a partially-tested container and continue in the
   re-run: directories created before the commit sit in a lower overlayfs
   layer, and directory renames fail EXDEV — the true first-install
