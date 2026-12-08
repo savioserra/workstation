@@ -1,6 +1,6 @@
 # The tmux member: the multiplexer, the tmux2k status bar (a pinned
-# plugin checkout — nixpkgs carries no package), the theme consumer and
-# the server-skew routine.
+# plugin checkout — nixpkgs carries no package), the theme consumer, the
+# pane border's prompt context and the server-skew routine.
 { wsLib, ... }:
 {
   flake.modules.homeManager.terminal =
@@ -32,6 +32,31 @@
           return $_rc
         }
       '';
+
+      # the pane border's prompt context: starship's `tmux` profile, published
+      # by each prompt of a pane's shell
+      context = ws.script {
+        name = "workstation-tmux-context";
+        inputs = [
+          config.programs.starship.package
+          pkgs.tmux
+          pkgs.gawk
+          pkgs.coreutils
+        ];
+        prelude = "SGR_TO_TMUX=${./files/sgr-to-tmux.awk}\n";
+        file = ./files/workstation-tmux-context.sh;
+      };
+      # in the background, after the direnv and mise hooks moved the
+      # environment; the exit status passes through to the prompt
+      publish = ''
+        if [ -n "''${TMUX_PANE-}" ]; then
+          ws_tmux_context() {
+            local ws_rc=$?
+            (${context}/bin/workstation-tmux-context </dev/null >/dev/null 2>&1 &)
+            return $ws_rc
+          }
+        fi
+      '';
     in
     ws.capability [ "terminal" "tmux" ] {
       description = "the tmux multiplexer with the tmux2k status bar";
@@ -52,6 +77,20 @@
         {
           programs.bash.initExtra = lib.mkOrder 1970 drain;
           programs.zsh.initContent = lib.mkOrder 1970 drain;
+        }
+        {
+          programs.bash.initExtra = lib.mkOrder 1995 ''
+            ${publish}
+            if [ -n "''${TMUX_PANE-}" ]; then
+              PROMPT_COMMAND="''${PROMPT_COMMAND:+''${PROMPT_COMMAND};}ws_tmux_context"
+            fi
+          '';
+          programs.zsh.initContent = lib.mkOrder 1995 ''
+            ${publish}
+            if [ -n "''${TMUX_PANE-}" ]; then
+              precmd_functions+=(ws_tmux_context)
+            fi
+          '';
         }
         {
           workstation.theme = ws.whenOn "theme" {

@@ -37,8 +37,13 @@ tmux -L "$socket" -f "$conf" new-session -d 'sleep 30' >/dev/null 2>&1 ||
   fail "tmux refused the managed config (an isolated server must start with it)"
 theme=$(tmux -L "$socket" show-options -gv @tmux2k-theme 2>/dev/null || true)
 left=$(tmux -L "$socket" show-options -gv @tmux2k-left-plugins 2>/dev/null || true)
+border=$(tmux -L "$socket" show-options -gv pane-border-format 2>/dev/null || true)
 tmux -L "$socket" kill-server >/dev/null 2>&1 || true
 [ -n "$theme" ] || fail "the tmux2k options did not parse (the config carries no @tmux2k-theme)"
 [ "$left" = session ] || fail "the status bar's left side carries '$left', not the session alone"
+case $border in
+*'#{@workstation-context}'*) ;;
+*) fail "the pane border carries no prompt context (@workstation-context)" ;;
+esac
 
 echo "tmux verify: ok — $version; the managed config parses and tmux2k carries its options ($theme; left: $left)"

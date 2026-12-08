@@ -3,6 +3,7 @@
 # | --- | --- | --- |
 # | context | [dir][branch][*⇡⇣≡][rebase n/m] | [+added-deleted][runtime vX][exit][user@host over SSH] |
 # | input | λ, err-colored after a failed command | |
+# | inside tmux | the `tmux` profile's segments leave the prompt for the pane border | |
 # Styles name palette roles; the render appends [palettes.workstation].
 # Glyphs: TOML \u escapes of the upstream Nerd Font Symbols preset.
 "$schema" = 'https://starship.rs/config-schema.json'
@@ -24,6 +25,10 @@ $status\
 ${custom.ssh}\
 $line_break\
 $character"""
+
+# the right context the tmux pane border carries
+[profiles]
+tmux = "$nodejs$golang${custom.elixir}$package${custom.ssh}"
 
 [fill]
 symbol = " "

@@ -3,10 +3,10 @@
 # | File | Owns |
 # | --- | --- |
 # | terminal.nix | eza |
-# | terminal-prompt.nix | starship, its theme consumer, ble.sh |
+# | terminal-prompt.nix | starship, its theme consumers (the prompt, the in-tmux prompt), ble.sh |
 # | terminal-mosh.nix | mosh and the session-vars mosh-server wrapper |
 # | terminal-btop.nix | btop and its theme consumer |
-# | tmux/tmux.nix | the tmux multiplexer, the tmux2k status bar, the theme consumer |
+# | tmux/tmux.nix | the tmux multiplexer, the tmux2k status bar, the theme consumer, the pane border's prompt context |
 { wsLib, ... }:
 {
   imports = [

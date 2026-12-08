@@ -330,6 +330,58 @@ writeShellScriptBin "workstation-e2e" ''
     || fail "theme plane" "an unknown theme must exit 2 (got $rc)"
   pass "theme plane"
 
+  step "prompt context in the pane border (in a tmux pane: the prompt drops the runtimes and user@host, the border carries them in the pick's colors)"
+  ctx_dir="$home/e2e-context"
+  mkdir -p "$ctx_dir"
+  printf 'module e2e\n\ngo 1.22\n' >"$ctx_dir/go.mod"
+  [ -r "$home/.config/starship-tmux.toml" ] \
+    || fail "prompt context" "the in-tmux starship config did not deploy"
+  go_dir="$home/.local/share/mise/installs/go/1.27.3/bin"
+  who=$(id -un)
+  # outside tmux: the full prompt carries the go segment and user@host
+  out=$(cd "$ctx_dir" && env -u TMUX -u TMUX_PANE PATH="$go_dir:$PATH" SSH_CONNECTION=e2e STARSHIP_LOG=warn "$starship_bin" prompt 2>&1)
+  case "$out" in
+    *1.27.3*"$who"@*) ;;
+    *) fail "prompt context" "outside tmux the prompt must carry the go version and user@host: $out" ;;
+  esac
+  # inside tmux: a real interactive bash on the deployed rc
+  PATH="$(dirname "$tmux_bin"):$PATH" "$tmux_bin" -L e2e-ctx -f "$tconf" new-session -d -x 160 -y 30 -c "$ctx_dir" \
+    "env SSH_CONNECTION=e2e bash -i" \
+    || fail "prompt context" "no tmux session for the pane shell"
+  ctx_pane=$("$tmux_bin" -L e2e-ctx list-panes -F '#{pane_id}' | head -n 1)
+  ctx=""
+  i=0
+  while [ $i -lt 120 ]; do
+    ctx=$("$tmux_bin" -L e2e-ctx show-options -pqv -t "$ctx_pane" @workstation-context 2>/dev/null || true)
+    case "$ctx" in *1.27.3*) break ;; esac
+    sleep 0.5
+    i=$((i + 1))
+  done
+  "$tmux_bin" -L e2e-ctx send-keys -t "$ctx_pane" -l 'false'
+  "$tmux_bin" -L e2e-ctx send-keys -t "$ctx_pane" Enter
+  sleep 2
+  screen=$("$tmux_bin" -L e2e-ctx capture-pane -p -J -t "$ctx_pane" 2>/dev/null || true)
+  border=$("$tmux_bin" -L e2e-ctx display -p -t "$ctx_pane" '#{E:pane-border-format}' 2>/dev/null || true)
+  "$tmux_bin" -L e2e-ctx kill-server >/dev/null 2>&1 || true
+  case "$ctx" in
+    *'#[fg=#023c75]'*1.27.3*"$who"@*) ;;
+    *) fail "prompt context" "the pane published no go segment and user@host in the light accent: '$ctx'" ;;
+  esac
+  case "$border" in
+    *1.27.3*) ;;
+    *) fail "prompt context" "the pane border does not render the published context: $border" ;;
+  esac
+  case "$screen" in
+    *1.27.3* | *"$who"@*) fail "prompt context" "the in-tmux prompt still carries the context: $screen" ;;
+    *λ*) ;;
+    *) fail "prompt context" "the pane shell drew no prompt: $screen" ;;
+  esac
+  case "$screen" in
+    *'✗ 1'*) ;;
+    *) fail "prompt context" "the exit segment lost the status behind the publish hook: $screen" ;;
+  esac
+  pass "prompt context in the pane border"
+
   step "init capture live (placeholders fill, settings survive, the re-init is byte-identical)"
   initlive=/tmp/ws-init
   mkdir -p "$initlive"
