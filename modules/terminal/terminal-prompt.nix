@@ -23,7 +23,17 @@
         "shortcut"
         "muted"
       ];
-      payload = builtins.readFile ./starship.toml;
+      payload = lib.replaceStrings [ "@host@" ] [ hostLabel ] (builtins.readFile ./starship.toml);
+      # user@host's host: the machine's canonical name; uname's short name
+      # on a machine without one
+      hostLabel =
+        let
+          host = config.workstation.machine.host;
+        in
+        if host != null && builtins.match "[A-Za-z0-9._-]+" host != null then
+          host
+        else
+          "$(uname -n | cut -d. -f1)";
       # the `tmux` profile's modules: `$name` and `${custom.name}` tokens
       border = map builtins.head (
         builtins.filter builtins.isList (

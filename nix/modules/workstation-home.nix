@@ -19,6 +19,11 @@
         default = null;
         description = "The machine's 1Password vault (machine.json).";
       };
+      host = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = null;
+        description = "The machine's canonical name (machine.json): the flake keys' host, the tailnet node name.";
+      };
     };
     switch = {
       homeAttr = lib.mkOption {

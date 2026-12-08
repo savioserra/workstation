@@ -115,10 +115,10 @@ disabled = true
 [hostname]
 disabled = true
 
-# user@host while SSH_CONNECTION is set
+# user@host while SSH_CONNECTION is set; @host@: the machine's canonical name
 [custom.ssh]
 when = true
-command = '[ -n "$SSH_CONNECTION" ] && printf "%s@%s" "$(id -un)" "$(uname -n | cut -d. -f1)"'
+command = '[ -n "$SSH_CONNECTION" ] && printf "%s@%s" "$(id -un)" "@host@"'
 shell = ["sh"]
 format = "(\\[[\uEB01 $output]($style)\\])"
 style = "muted"
