@@ -11,9 +11,14 @@
     let
       extras = config.workstation.foundation.shell.extras;
       # a hard-killed TUI leaves mouse reporting on and the pane prints escape
-      # garbage at the prompt; every prompt clears the mouse modes
+      # garbage at the prompt; every prompt clears the mouse modes, the exit
+      # status passing through to the prompt's status segment
       mouseReset = ''
-        ws_mouse_reset() { printf '\033[?1000l\033[?1002l\033[?1003l\033[?1005l\033[?1006l'; }
+        ws_mouse_reset() {
+          local ws_rc=$?
+          printf '\033[?1000l\033[?1002l\033[?1003l\033[?1005l\033[?1006l'
+          return $ws_rc
+        }
       '';
     in
     {
