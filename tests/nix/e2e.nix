@@ -349,6 +349,39 @@ writeShellScriptBin "workstation-e2e" ''
     || fail "theme plane" "the toggle did not flip dark back to light"
   pass "theme plane"
 
+  step "terminal colors (the pick's OSC sequences; a local shell paints the terminal with them)"
+  tc=$home/.config/workstation/terminal-colors
+  [ -r "$tc" ] \
+    || fail "terminal colors" "the pick's terminal-colors file did not deploy"
+  grep -q ']11;#' "$tc" \
+    || fail "terminal colors" "the file carries no background sequence"
+  bg=$(grep -ao ']11;#[0-9a-fA-F]*' "$tc" | head -n 1 | cut -d'#' -f2)
+  [ "$bg" = "f5f2ea" ] \
+    || fail "terminal colors" "the background sequence carries '$bg', not the light pick's f5f2ea ($(od -c "$tc" | head -n 3 | tr '\n' ' '))"
+  prog=$(grep -o '/nix/store/[^ ]*/bin/workstation-terminal-colors' "$home/.bashrc" | head -n 1)
+  [ -n "$prog" ] \
+    || fail "terminal colors" "the shell init carries no terminal-colors program"
+  out=$("$prog")
+  [ -z "$out" ] \
+    || fail "terminal colors" "the program painted a terminal it does not own (no tty)"
+  # a pane's terminal: the program paints it
+  PATH="$(dirname "$tmux_bin"):$PATH" "$tmux_bin" -L e2e-tc -f "$tconf" new-session -d -x 120 -y 20 'bash --norc -i' \
+    || fail "terminal colors" "no tmux session for the terminal-colors pane"
+  tc_pane=$("$tmux_bin" -L e2e-tc list-panes -F '#{pane_id}' | head -n 1)
+  "$tmux_bin" -L e2e-tc pipe-pane -o -t "$tc_pane" 'cat > /tmp/e2e-term-colors.out'
+  "$tmux_bin" -L e2e-tc send-keys -t "$tc_pane" -l "$prog"
+  "$tmux_bin" -L e2e-tc send-keys -t "$tc_pane" Enter
+  i=0
+  while [ $i -lt 40 ]; do
+    grep -q ']11;#f5f2ea' /tmp/e2e-term-colors.out 2>/dev/null && break
+    sleep 0.25
+    i=$((i + 1))
+  done
+  "$tmux_bin" -L e2e-tc kill-server >/dev/null 2>&1 || true
+  grep -q ']11;#f5f2ea' /tmp/e2e-term-colors.out 2>/dev/null \
+    || fail "terminal colors" "the program painted no background sequence in a pane's terminal"
+  pass "terminal colors"
+
   step "prompt context in the pane border (in a tmux pane: the prompt drops the runtimes and user@host, the border carries them in the pick's colors)"
   ctx_dir="$home/e2e-context"
   mkdir -p "$ctx_dir"

@@ -6,11 +6,13 @@
 # | terminal-prompt.nix | starship, its theme consumers (the prompt, the in-tmux prompt), ble.sh |
 # | terminal-mosh.nix | mosh and the session-vars mosh-server wrapper |
 # | terminal-btop.nix | btop and its theme consumer |
+# | terminal-colors.nix | the terminal's own colors: the pick's background and foreground as OSC sequences |
 # | tmux/tmux.nix | the tmux multiplexer, the tmux2k status bar, the theme consumer, the pane border's prompt context |
 { wsLib, ... }:
 {
   imports = [
     ./terminal-btop.nix
+    ./terminal-colors.nix
     ./terminal-mosh.nix
     ./terminal-prompt.nix
     ./tmux/tmux.nix
