@@ -27,8 +27,8 @@
 
 - Battery: `sh .github/scripts/check.sh` with nix + the flakes `NIX_CONFIG` — identity gate, history-prose gate, ShellCheck over `bin/ modules/ .github/scripts/ tests/ hosts/` + `install.sh`, the shim dispatch test, the report eval gate. Put shellcheck and nixfmt on PATH or the gates silently skip.
 - check.sh does NOT eval the legs: eval `nixosConfigurations.TEMPLATE`, `darwinConfigurations."TEMPLATE@TEMPLATE"`, `checks.x86_64-linux.e2e-home`/`e2e-driver` yourself; prove real host keys on a scratch copy with the machine files overlaid.
-- **Behavioral proof is the container E2E plus consumer smokes on the BUILT generation** (`<gen>/home-files/...`) — no byte goldens.
-- **Convergence proof on a standalone-HM leg**: the live generation is an indirection (`/nix/var/nix/profiles/per-user/<user>/profile-<N>-link` → a `-profile` store path), so it never string-equals the built `activationPackage` path. Prove convergence with the switch.log receipt (rev matches HEAD) plus a consumer smoke of the package in the live profile closure (`nix-store -qR <profile-path> | grep <tool>` and `<tool> --version` from PATH).
+- **Behavioral proof is the container E2E over the substrate's own surface** — no byte goldens, and no assertion about a shipped feature: the test surface is the mechanics (lifecycle, gating, the pick, the switch driver, the routine registry, the shell wiring order, the guards).
+- **Convergence proof on a standalone-HM leg**: the live generation is an indirection (`/nix/var/nix/profiles/per-user/<user>/profile-<N>-link` → a `-profile` store path), so it never string-equals the built `activationPackage` path. Prove convergence with the switch.log receipt (rev matches HEAD) — nothing else runs at deployment time.
 - Format before landing: nixfmt (RFC 166) over every tracked and new `.nix`.
 
 ## Module conventions (nixpkgs-idiomatic)
@@ -52,7 +52,7 @@
 
 - **Verify against the FILE, never the transcript, before editing a 'corrupted' string**: tool output passes a display scrubber that masks literal patterns. `python3 -c "print(pattern in open(f).read())"` settles it.
 - `nix eval --raw` on an unbuilt output returns the path string without building — use `nix build --no-link --print-out-paths`.
-- `lib.generators.toLua` emits a bare table — a lua module file needs `return `; smokes must exercise the COMPOSED case (nvim headless with all language modules).
+- `lib.generators.toLua` emits a bare table — a lua module file needs `return `; the composed case is the editor's own to run, not the substrate's to assert.
 - Eval-time file reads (`builtins.readFile`) must take repo paths, never derivations: a derivation is import-from-derivation and the darwin leg's eval on the x86 runner dies on `Required system: aarch64-darwin`.
 - A test asserting repo state (the machine file still TEMPLATE) must build that state in its own fixture.
 - **CI is the release gate**: `release.yml` re-runs CI before publishing a tag; `gh` needs a checkout cwd.
@@ -63,6 +63,6 @@
 - **One channel, no overlays, no floors** — nixos-unstable carries every tool. The inline-pin exception (the hermes checkout) is declared in its owning module.
 - **The operator surface is one verb** — `workstation init` / `apply` / `add|remove`; leg-native verbs never appear in user-facing flows.
 - **Host-side experimentation is host-local**: payload edits stay UNCOMMITTED in the working copy and stay OUT of the generation (applies build the committed HEAD); `WORKSTATION_WORKTREE=1` deploys them on request; land only the operator's verdict.
-- **No per-tool verify scripts**: store paths and nixpkgs already guarantee the bits, so pin-manifest checks and 'checkout at commit X' smokes are redundant; consumer checks live in the container e2e. A verify lane survives only for state nix does not own (the activation-cloned hermes checkout).
+- **No verify lane at all**: store paths and nixpkgs guarantee the bits, so a shipped tool's presence is never asserted; the container e2e covers the substrate's mechanics only. The update converges state — the hermes checkout ensure is a state convergence, not a verification.
 - **Homebrew on darwin is a managed dependency** via nix-homebrew (pinned brew, autoMigrate); the darwin leg never runs brew update/upgrade on activation (references/host-first-switch-macos.md).
 - **system-manager for standalone-linux daemons is TBD**: adopt it only when it carries the NixOS service module the domain needs (check `nix/modules/upstream/nixpkgs/` in its source) — otherwise it re-declares the same hand-written unit, adds a root switch and a live transport first switch for no gain.

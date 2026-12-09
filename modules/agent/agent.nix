@@ -22,7 +22,12 @@
   ];
 
   flake.modules.homeManager.agent =
-    { config, lib, pkgs, ... }:
+    {
+      config,
+      lib,
+      pkgs,
+      ...
+    }:
     let
       ws = wsLib.capability { inherit config lib pkgs; };
     in

@@ -50,7 +50,6 @@ in
   e2e-minus-go-home = e2eHome ./e2e-selections-minus-go.nix;
   e2e-driver = pkgs.callPackage ./e2e.nix {
     inherit self;
-    harlequinVersion = pkgs.harlequin.version;
   };
 
   switch-driver =

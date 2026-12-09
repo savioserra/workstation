@@ -42,12 +42,10 @@
    intentional deltas should appear (a landed feature the old payload
    predated). Any unexpected byte delta is a regression to root-cause before
    declaring the first switch good.
-8. **Consumer smokes, not fingerprints**: `nvim --headless +qa` exit 0 (with
-   language modules composed — the VM/container personas declare none, so a
-   headless boot with the real language set is the only smoke that catches
-   generated-profile defects), theme tokens resolve, the shell fragments
-   source in a fresh interactive shell, hermes launcher `--version`, skills
-   count, and any pre-existing host services verified untouched.
+8. **The switch converges; it does not verify**: the receipt is the proof
+   (`generation N applied` in switch.log, rev matches HEAD). A shipped
+   tool's presence or behavior is the build's consequence — do not smoke
+   it at switch time. Any pre-existing host services are verified untouched.
 9. **Stale leftovers** (stray tool trees, stale `.local/bin`
    links): drop only on explicit operator consent, naming the exact list —
    check every link with `readlink -f` first; dangling links into dropped

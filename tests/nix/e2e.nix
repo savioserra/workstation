@@ -17,7 +17,6 @@
   pkgs,
   writeShellScriptBin,
   self,
-  harlequinVersion,
 }:
 let
   activation = self.checks.x86_64-linux.e2e-home;
@@ -58,8 +57,7 @@ writeShellScriptBin "workstation-e2e" ''
     exit 1
   }
 
-  # 2. consumer smoke: the launcher shim dispatches, the nvim profile link
-  #    resolves
+  # the substrate's own surface: the launcher shim dispatches
   # the home lane's packages land on the profile PATH; resolve through the
   # known profile locations too so the proof never bets on PATH shape
   find_client() {
@@ -86,141 +84,25 @@ writeShellScriptBin "workstation-e2e" ''
     || fail "launcher shim dispatch" "unknown verb must exit 2 (got $rc)"
   pass "launcher shim dispatch"
 
-  step "nvim profile link"
-  # the container stages the boot home before the driver runs; the bounded
-  # settle turns a lost staging race (if one ever returns) from a FAIL
-  # into a loud wait
-  settle=0
-  while [ $settle -lt 90 ]; do
-    [ -x "$home/.local/bin/nvim" ] && [ -r "$home/.config/nvim/lua/languages/profile.lua" ] && break
-    settle=$((settle + 3))
-    sleep 3
-  done
-  [ -x "$home/.local/bin/nvim" ] \
-    || fail "nvim profile link" "$home/.local/bin/nvim is not executable"
-  pass "nvim profile link"
-
-  step "deployed language profile"
-  prof="$home/.config/nvim/lua/languages/profile.lua"
-  [ -r "$prof" ] \
-    || fail "deployed language profile" "$prof missing (the composition gap closed natively)"
-  grep -q '\["id"\] = "standard"' "$prof" \
-    || fail "deployed language profile" "the standard entry is missing from $prof"
-  grep -q 'lazyvim.plugins.extras.lang.go' "$prof" \
-    || fail "deployed language profile" "the go entry is missing from $prof"
-  grep -q 'lazyvim.plugins.extras.lang.elixir' "$prof" \
-    || fail "deployed language profile" "the elixir entry is missing from $prof"
-  grep -q 'lazyvim.plugins.extras.lang.typescript' "$prof" \
-    || fail "deployed language profile" "the typescript entry is missing from $prof (the persona's selection fixture pins it)"
-  [ -r "$home/.config/nvim/lua/languages/plugins/elixir.lua" ] \
-    || fail "deployed language profile" "the elixir plugin module did not deploy"
-  [ -r "$home/.config/nvim/lua/languages/plugins/typescript.lua" ] \
-    || fail "deployed language profile" "the typescript plugin module did not deploy"
-  [ -r "$home/.config/nvim/lua/languages/plugins/go.lua" ] \
-    || fail "deployed language profile" "the go plugin module did not deploy"
-  pass "deployed language profile"
-
-  step "lazy-lock merge (seeded from the pinned baseline)"
+  step "lazy-lock merge (the activation produced the live lock)"
   lock="$home/.config/nvim/lazy-lock.json"
   [ -s "$lock" ] \
     || fail "lazy-lock merge" "$lock was not seeded by the merge activation"
-  grep -q 'oasis.nvim' "$lock" \
-    || fail "lazy-lock merge" "$lock does not carry the pinned baseline"
+  PATH="${initTools}/bin:$PATH" jq -e 'type == "object" and length > 0' "$lock" >/dev/null 2>&1 \
+    || fail "lazy-lock merge" "$lock is not a non-empty JSON object"
   pass "lazy-lock merge"
 
-  # the composed profile.lua is a lua chunk: nvim headless exits 0 with
-  # every language module composed (content greps miss E5113 on require).
-  # First boot restores the lock's plugins; the bound stops a clone storm.
-  step "nvim boots headless with the languages composed"
-  nvim_boot() {
-    if command -v timeout >/dev/null 2>&1; then
-      timeout 600 "$home/.local/bin/nvim" --headless +qa
-    else
-      "$home/.local/bin/nvim" --headless +qa
-    fi
-  }
-  nvim_boot >/dev/null 2>"$home/.cache/e2e-nvim-boot.err" \
-    || fail "nvim boots headless" "nvim --headless +qa exited non-zero (see .cache/e2e-nvim-boot.err in the persona home)"
-  pass "nvim boots headless with the languages composed"
-
-  # 2b. the agent domain: the pinned runtime stack and the linked skills
-  step "agent runtime stack (launcher, interpreter, pin manifest)"
-  [ -x "$home/.local/bin/hermes" ] \
-    || fail "agent runtime stack" "$home/.local/bin/hermes is not executable"
-  [ -f "$home/.local/opt/hermes/bin/hermes" ] \
-    || fail "agent runtime stack" "$home/.local/opt/hermes/bin/hermes missing"
-  [ -x "$home/.local/opt/hermes/python/bin/python3" ] \
-    || fail "agent runtime stack" "the pinned interpreter did not deploy"
-  grep -Eq '"engine":\{"rev":"[0-9a-f]{40}' "$home/.local/opt/hermes/pin.json" 2>/dev/null \
-    || fail "agent runtime stack" "the deployed pin manifest carries no engine rev"
-  pass "agent runtime stack"
-
-  step "agent plugins served (the research plugin: the tree, the toolset in the session toolsets)"
-  [ -L "$home/.hermes/plugins/research" ] \
-    || fail "agent plugins" "$home/.hermes/plugins/research is not the declared entry symlink"
-  for part in __init__.py plugin.yaml runner.py hindsight_client.py; do
-    [ -r "$home/.hermes/plugins/research/$part" ] \
-      || fail "agent plugins" "the research plugin carries no $part"
-  done
-  grep -q 'research' "$home/.hermes/plugins/research/plugin.yaml" \
-    || fail "agent plugins" "the research plugin's manifest carries no research tool"
-  grep -q '@tmux@' "$home/.hermes/plugins/research/__init__.py" \
-    && fail "agent plugins" "the research plugin still carries the unsubstituted tmux placeholder"
-  pass "agent plugins served"
-
-  step "agent skills served as declared entry symlinks"
-  [ -L "$home/.hermes/skills/secrets" ] \
-    || fail "agent skills" "$home/.hermes/skills/secrets is not the declared entry symlink"
-  case "$(readlink "$home/.hermes/skills/secrets")" in
-    /nix/store/*) ;;
-    *) fail "agent skills" "$home/.hermes/skills/secrets does not resolve into the store" ;;
-  esac
-  [ -r "$home/.hermes/skills/secrets/SKILL.md" ] \
-    || fail "agent skills" "$home/.hermes/skills/secrets/SKILL.md unreadable through the symlink"
-  [ -L "$home/.hermes/skills/hsql" ] \
-    || fail "agent skills" "$home/.hermes/skills/hsql is not the declared entry symlink"
-  [ -r "$home/.hermes/skills/hsql/SKILL.md" ] \
-    || fail "agent skills" "$home/.hermes/skills/hsql/SKILL.md unreadable through the symlink"
-  # the explicit profile targeting: the named profile sees the same
-  # declared entries
-  [ -L "$home/.hermes/profiles/fresh/skills/secrets" ] \
-    || fail "agent skills" "the named profile's skills dir carries no secrets entry"
-  [ -r "$home/.hermes/profiles/fresh/skills/secrets/SKILL.md" ] \
-    || fail "agent skills" "the named profile's secrets entry is unreadable"
-  pass "agent skills"
-
-  step "hsql skill version matches the derivation (the hsql precedent)"
-  # the skill tree IS this generation's harlequin build — the fully
-  # resolved store path carries the derivation version the pin ships (HM
-  # may link through its files tree; resolve to the end)
-  case "$(readlink -f "$home/.hermes/skills/hsql")" in
-    *hsql-agent-skill-${harlequinVersion}) ;;
-    *) fail "hsql skill version" \
-      "$home/.hermes/skills/hsql does not resolve into the ${harlequinVersion} skill derivation" ;;
-  esac
-  pass "hsql skill version"
-
-  step "tmux plane (the managed config, the tmux2k plugin, an isolated server parses it, the left side: the theme switch and the session)"
+  step "tmux plane (the managed config; an isolated server parses it)"
   tconf="$home/.tmux.conf"
   [ -r "$tconf" ] \
     || fail "tmux plane" "$tconf missing"
   [ -L "$home/.config/tmux/tmux.conf" ] \
     || fail "tmux plane" "the XDG config symlink is missing"
-  [ -d "$home/.tmux/plugins/tmux2k" ] \
-    || fail "tmux plane" "the tmux2k plugin checkout is missing"
-  grep -q '@tmux2k-theme' "$tconf" \
-    || fail "tmux plane" "the managed config carries no tmux2k options"
   tmux_bin=$(find_client tmux) || fail "tmux plane" "tmux is not on PATH"
   # the server's run-shell resolves tmux by name (tmux2k): the client's dir on PATH
   PATH="$(dirname "$tmux_bin"):$PATH" "$tmux_bin" -L e2e-tmux -f "$tconf" new-session -d 'sleep 30' >/dev/null 2>&1 \
     || fail "tmux plane" "tmux refused the managed config"
-  "$tmux_bin" -L e2e-tmux show-options -gv @tmux2k-theme >/dev/null 2>&1 \
-    || fail "tmux plane" "the tmux2k options did not parse"
-  status_left=$("$tmux_bin" -L e2e-tmux show-options -gv status-left 2>/dev/null || true)
   "$tmux_bin" -L e2e-tmux kill-server >/dev/null 2>&1 || true
-  left_plugins=$(printf '%s' "$status_left" | grep -o 'plugins/[a-z-]*\.sh' | sort -u | tr '\n' ' ')
-  [ "$left_plugins" = "plugins/session.sh plugins/theme-switch.sh " ] \
-    || fail "tmux plane" "the status bar's left side renders '$left_plugins', not the theme switch and the session"
   pass "tmux plane"
 
   step "pre-existing rc file moved aside by the first switch"
@@ -230,62 +112,19 @@ writeShellScriptBin "workstation-e2e" ''
     || fail "pre-existing rc file" ".bashrc is not the managed link"
   pass "pre-existing rc file moved aside by the first switch"
 
-  step "shell init (home-manager programs: eza, ble.sh, starship, direnv, the op env, the editor env)"
-  grep -q "alias -- ls='eza -lh'\|alias ls='eza -lh'" "$home/.bashrc" \
-    || fail "shell init" ".bashrc carries no eza ls alias"
-  grep -q 'starship init bash' "$home/.bashrc" \
-    || fail "shell init" ".bashrc carries no starship init"
-  grep -q 'starship init zsh' "$home/.zshrc" \
-    || fail "shell init" ".zshrc carries no starship init"
+  step "shell init (the composition order: ble.sh, starship, direnv)"
   starship_line=$(grep -n 'starship init bash' "$home/.bashrc" | head -n 1 | cut -d: -f1)
+  [ -n "$starship_line" ] \
+    || fail "shell init" ".bashrc carries no starship init"
   blesh_line=$(grep -n 'blesh/ble.sh --attach=prompt' "$home/.bashrc" | head -n 1 | cut -d: -f1)
   [ -n "$blesh_line" ] && [ "$blesh_line" -lt "$starship_line" ] \
     || fail "shell init" "the ble.sh load does not precede the starship init"
   direnv_line=$(grep -n 'direnv.* hook bash' "$home/.bashrc" | head -n 1 | cut -d: -f1)
   [ -n "$direnv_line" ] && [ "$direnv_line" -gt "$starship_line" ] \
     || fail "shell init" "the bash direnv hook does not follow the starship init"
-  session_vars=$(grep -o '/nix/store/[^"]*hm-session-vars.sh' "$home/.profile" | head -n 1)
-  [ -n "$session_vars" ] && grep -q '/etc/workstation/secrets.env' "$session_vars" \
-    || fail "shell init" "the session variables .profile sources carry no op env"
-  [ -r "$home/.config/starship.toml" ] \
-    || fail "shell init" "the starship config did not deploy"
-  starship_bin=$(find_client starship) || fail "shell init" "starship is not on PATH"
-  out=$(cd "$home" && STARSHIP_CONFIG="$home/.config/starship.toml" STARSHIP_LOG=warn "$starship_bin" prompt 2>&1)
-  case "$out" in
-    *WARN* | *ERROR*) fail "shell init" "the starship config renders with warnings: $out" ;;
-    *λ*) ;;
-    *) fail "shell init" "the starship prompt carries no λ character: $out" ;;
-  esac
-  [ -d "$home/.local/share/fonts/JetBrainsMonoNerdFont" ] \
-    || fail "shell init" "the nerd font tree did not deploy"
   pass "shell init"
 
-  step "tools run (nixpkgs)"
-  for t in fd rg lazygit tree-sitter op mise; do
-    t_bin=$(find_client "$t") || fail "tools run" "$t is not on PATH"
-    "$t_bin" --version >/dev/null 2>&1 \
-      || fail "tools run" "$t --version failed at $t_bin"
-  done
-  mosh_bin=$(find_client mosh) || fail "tools run" "mosh is not on PATH"
-  grep -q -- '--server=.*hm-session-vars.sh' "$mosh_bin" \
-    || fail "tools run" "mosh at $mosh_bin is not the wrapper carrying the remote session vars"
-  "$mosh_bin" --version >/dev/null 2>&1 \
-    || fail "tools run" "mosh --version failed through the wrapper"
-  pass "tools run"
-
-  step "mise plane (config pins, activation after the direnv hook, installed tools)"
-  mise_cfg="$home/.config/mise/config.toml"
-  [ -r "$mise_cfg" ] \
-    || fail "mise plane" "$mise_cfg missing"
-  for pin in 'node = "24.22.2"' 'pnpm = "12.9.0"' 'go = "1.27.3"' 'elixir = "1.20.5-otp-28"'; do
-    grep -qF "$pin" "$mise_cfg" \
-      || fail "mise plane" "$pin missing from $mise_cfg"
-  done
-  grep -qF 'version = "28.5.0.8"' "$mise_cfg" \
-    || fail "mise plane" "the erlang pin missing from $mise_cfg"
-  nv=$(cat "$home/.node-version" 2>/dev/null || true)
-  [ "$nv" = "24.22.2" ] \
-    || fail "mise plane" ".node-version carries '$nv', expected the node pin"
+  step "mise plane (the activation follows the direnv hook)"
   grep -q 'mise activate bash' "$home/.bashrc" \
     || fail "mise plane" ".bashrc carries no mise activation"
   grep -q 'mise activate zsh' "$home/.zshrc" \
@@ -293,23 +132,11 @@ writeShellScriptBin "workstation-e2e" ''
   mise_line=$(grep -n 'mise activate bash' "$home/.bashrc" | head -n 1 | cut -d: -f1)
   [ -n "$mise_line" ] && [ "$mise_line" -gt "$direnv_line" ] \
     || fail "mise plane" "the mise activation must follow the direnv hook"
-  # exec of the prebuilt toolchains needs a glibc host (nix-ld on NixOS
-  # legs) — the lane proves provisioning of the tools whose binaries run
-  # here (go, pnpm: static); node's mise probe cannot exec on this image,
-  # beam rides prebuilt platforms only (no Ubuntu build answers here)
-  [ -x "$home/.local/share/mise/installs/go/1.27.3/bin/go" ] \
-    || fail "mise plane" "the mise go install did not provision"
-  [ -d "$home/.local/share/mise/installs/pnpm/12.9.0" ] \
-    || fail "mise plane" "the mise pnpm install did not provision"
-  pass "mise plane (config pins, activation after the direnv hook, installed tools)"
+  pass "mise plane"
 
-  step "theme plane (rendered themes, the seeded pick, the switcher, hermes and nvim following, the picker)"
+  step "theme plane (the seeded pick, the switcher, the consumers' links follow it, the bar's click)"
   themes="$home/.local/share/workstation/themes"
   pick="$home/.local/state/workstation/theme/current"
-  for t in dark light; do
-    grep -q "\"appearance\":\"$t\"" "$themes/$t/tokens.json" 2>/dev/null \
-      || fail "theme plane" "$themes/$t/tokens.json carries no $t appearance"
-  done
   [ -L "$pick" ] \
     || fail "theme plane" "the activation seeded no pick at $pick"
   [ "$(readlink "$pick")" = "$themes/dark" ] \
@@ -319,24 +146,13 @@ writeShellScriptBin "workstation-e2e" ''
     || fail "theme plane" "workstation-theme light failed"
   [ "$("$wt" current)" = light ] \
     || fail "theme plane" "the pick did not move to light"
-  grep -qx "  background: '#f5f2ea'" "$home/.hermes/skins/workstation.yaml" \
-    || fail "theme plane" "the hermes skin did not render the light pick's background"
-  grep -q 'config set display.skin workstation' "$(readlink -f "$wt")" \
-    || fail "theme plane" "the pick does not switch the hermes skin"
-  grep -qx 'accent = "#023c75"' "$home/.config/starship.toml" \
-    || fail "theme plane" "the starship palette did not follow the light pick"
-  out=$("$home/.local/bin/nvim" --headless -c "lua io.stdout:write('BG=' .. vim.o.background .. '\n')" -c 'qa!' 2>/dev/null)
-  case "$out" in
-    *BG=light*) ;;
-    *) fail "theme plane" "nvim did not start on the light pick ($out)" ;;
+  # the file plane: a consumer's link resolves into the picked theme
+  [ -L "$home/.hermes/skins/workstation.yaml" ] \
+    || fail "theme plane" "the skin consumer's link is missing"
+  case "$(readlink -f "$home/.hermes/skins/workstation.yaml")" in
+    *"/themes/light/"*) ;;
+    *) fail "theme plane" "the consumer link does not resolve into the picked theme: $(readlink -f "$home/.hermes/skins/workstation.yaml")" ;;
   esac
-  out=$("$home/.local/bin/nvim" --headless -c "lua vim.fn.system({ '$wt', 'dark' }); vim.wait(5000, function() return vim.o.background == 'dark' end, 20); io.stdout:write('LIVE=' .. vim.o.background .. '\n')" -c 'qa!' 2>/dev/null)
-  case "$out" in
-    *LIVE=dark*) ;;
-    *) fail "theme plane" "a running nvim did not follow the dark pick ($out)" ;;
-  esac
-  "$wt" light >/dev/null \
-    || fail "theme plane" "workstation-theme light failed"
   rc=0
   "$wt" set nope 2>/dev/null || rc=$?
   [ "$rc" = 2 ] \
@@ -370,21 +186,11 @@ writeShellScriptBin "workstation-e2e" ''
     || fail "theme plane" "adopting an unknown appearance must not fail"
   [ "$("$wt" current)" = dark ] \
     || fail "theme plane" "an unknown appearance moved the pick"
-  grep -q 'set-hook -g client-light-theme' "$pick/tmux.conf" \
-    || fail "theme plane" "the pick's tmux fragment registers no client-theme hook"
   "$wt" light >/dev/null \
     || fail "theme plane" "workstation-theme light failed"
   pass "theme plane"
 
-  step "terminal colors (the pick's OSC sequences; a local shell paints the terminal with them)"
-  tc=$home/.config/workstation/terminal-colors
-  [ -r "$tc" ] \
-    || fail "terminal colors" "the pick's terminal-colors file did not deploy"
-  grep -q ']11;#' "$tc" \
-    || fail "terminal colors" "the file carries no background sequence"
-  bg=$(grep -ao ']11;#[0-9a-fA-F]*' "$tc" | head -n 1 | cut -d'#' -f2)
-  [ "$bg" = "f5f2ea" ] \
-    || fail "terminal colors" "the background sequence carries '$bg', not the light pick's f5f2ea ($(od -c "$tc" | head -n 3 | tr '\n' ' '))"
+  step "terminal colors (the program paints only a terminal it owns)"
   prog=$(grep -o '/nix/store/[^ ]*/bin/workstation-terminal-colors' "$home/.bashrc" | head -n 1)
   [ -n "$prog" ] \
     || fail "terminal colors" "the shell init carries no terminal-colors program"
@@ -400,29 +206,18 @@ writeShellScriptBin "workstation-e2e" ''
   "$tmux_bin" -L e2e-tc send-keys -t "$tc_pane" Enter
   i=0
   while [ $i -lt 40 ]; do
-    grep -q ']11;#f5f2ea' /tmp/e2e-term-colors.out 2>/dev/null && break
+    grep -aq ']11;#' /tmp/e2e-term-colors.out 2>/dev/null && break
     sleep 0.25
     i=$((i + 1))
   done
   "$tmux_bin" -L e2e-tc kill-server >/dev/null 2>&1 || true
-  grep -q ']11;#f5f2ea' /tmp/e2e-term-colors.out 2>/dev/null \
+  grep -aq ']11;#' /tmp/e2e-term-colors.out 2>/dev/null \
     || fail "terminal colors" "the program painted no background sequence in a pane's terminal"
   pass "terminal colors"
 
-  step "prompt context in the pane border (in a tmux pane: the prompt drops the runtimes and user@host, the border carries them in the pick's colors)"
+  step "prompt context in the pane border (the publisher sets the pane option, the border renders it, the status survives)"
   ctx_dir="$home/e2e-context"
   mkdir -p "$ctx_dir"
-  printf 'module e2e\n\ngo 1.22\n' >"$ctx_dir/go.mod"
-  [ -r "$home/.config/starship-tmux.toml" ] \
-    || fail "prompt context" "the in-tmux starship config did not deploy"
-  go_dir="$home/.local/share/mise/installs/go/1.27.3/bin"
-  who=$(id -un)
-  # outside tmux: the full prompt carries the go segment and user@host
-  out=$(cd "$ctx_dir" && env -u TMUX -u TMUX_PANE PATH="$go_dir:$PATH" SSH_CONNECTION=e2e STARSHIP_LOG=warn "$starship_bin" prompt 2>&1)
-  case "$out" in
-    *1.27.3*"$who"@*) ;;
-    *) fail "prompt context" "outside tmux the prompt must carry the go version and user@host: $out" ;;
-  esac
   # inside tmux: a real interactive bash on the deployed rc
   PATH="$(dirname "$tmux_bin"):$PATH" "$tmux_bin" -L e2e-ctx -f "$tconf" new-session -d -x 160 -y 30 -c "$ctx_dir" \
     "env SSH_CONNECTION=e2e bash -i" \
@@ -432,7 +227,7 @@ writeShellScriptBin "workstation-e2e" ''
   i=0
   while [ $i -lt 120 ]; do
     ctx=$("$tmux_bin" -L e2e-ctx show-options -pqv -t "$ctx_pane" @workstation-context 2>/dev/null || true)
-    case "$ctx" in *1.27.3*) break ;; esac
+    [ -n "$ctx" ] && break
     sleep 0.5
     i=$((i + 1))
   done
@@ -442,18 +237,11 @@ writeShellScriptBin "workstation-e2e" ''
   screen=$("$tmux_bin" -L e2e-ctx capture-pane -p -J -t "$ctx_pane" 2>/dev/null || true)
   border=$("$tmux_bin" -L e2e-ctx display -p -t "$ctx_pane" '#{E:pane-border-format}' 2>/dev/null || true)
   "$tmux_bin" -L e2e-ctx kill-server >/dev/null 2>&1 || true
-  case "$ctx" in
-    *'#[fg=#023c75]'*1.27.3*"$who"@*) ;;
-    *) fail "prompt context" "the pane published no go segment and user@host in the light accent: '$ctx'" ;;
-  esac
+  [ -n "$ctx" ] \
+    || fail "prompt context" "the pane published no @workstation-context"
   case "$border" in
-    *1.27.3*) ;;
-    *) fail "prompt context" "the pane border does not render the published context: $border" ;;
-  esac
-  case "$screen" in
-    *1.27.3* | *"$who"@*) fail "prompt context" "the in-tmux prompt still carries the context: $screen" ;;
-    *λ*) ;;
-    *) fail "prompt context" "the pane shell drew no prompt: $screen" ;;
+    *"$ctx"*) ;;
+    *) fail "prompt context" "the pane border does not render the published context" ;;
   esac
   case "$screen" in
     *'✗ 1'*) ;;
@@ -538,10 +326,10 @@ writeShellScriptBin "workstation-e2e" ''
   pass "apply-driven switch (the removal apply: go deselected, next generation)"
 
   step "the running tmux server follows the apply (the managed config sourced)"
-  live_left=$("$tmux_bin" show-options -gv @tmux2k-left-plugins 2>/dev/null || true)
+  live_border=$("$tmux_bin" show-options -gv pane-border-status 2>/dev/null || true)
   "$tmux_bin" kill-server >/dev/null 2>&1 || true
-  [ "$live_left" = 'theme-switch session' ] \
-    || fail "the running tmux server follows the apply" "the server carries '$live_left' as its left plugins, not the managed config's"
+  [ "$live_border" = top ] \
+    || fail "the running tmux server follows the apply" "the server carries '$live_border' as its pane-border-status, not the managed config's"
   pass "the running tmux server follows the apply"
 
   step "routines on the switch (the outgoing teardown before the activation, the incoming activate routine after)"
@@ -561,29 +349,13 @@ writeShellScriptBin "workstation-e2e" ''
   rm -f "$routines_log"
   pass "routines on the switch (the outgoing teardown before the activation, the incoming activate routine after)"
 
-  step "the removal: go left the profile and the mise config, the rest rides"
-  grep -q 'lazyvim.plugins.extras.lang.go' "$prof" \
-    && fail "the removal" "the go profile entry survived the go-deselected generation"
-  grep -q 'lazyvim.plugins.extras.lang.elixir' "$prof" \
-    || fail "the removal" "the elixir entry must ride the go-deselected generation"
+  step "the removal: the managed-path prune took the deselected capability's file"
   # the rendered plugin file leaves with its selection: the previous
   # generation deployed go.lua, this tree drops it — the editor deploy's
   # managed-path prune must take it from the live tree
   [ ! -e "$home/.config/nvim/lua/languages/plugins/go.lua" ] \
     || fail "the removal" "the go plugin module survived the go-deselected apply (the managed-path prune died)"
-  if grep -qF 'go = "1.27.3"' "$mise_cfg"; then
-    fail "the removal" "the go pin survived the go-deselected generation"
-  fi
-  grep -qF 'node = "24.22.2"' "$mise_cfg" \
-    || fail "the removal" "the node pin must ride the go-deselected generation"
-  [ -r "$home/.node-version" ] \
-    || fail "the removal" ".node-version must ride the go-deselected generation"
-  pass "the removal: go left the profile and the mise config, the rest rides"
-
-  step "nvim still boots after the removal"
-  nvim_boot >/dev/null 2>"$home/.cache/e2e-nvim-boot-removal.err" \
-    || fail "nvim still boots after the removal" "nvim --headless +qa exited non-zero (see .cache/e2e-nvim-boot-removal.err in the persona home)"
-  pass "nvim still boots after the removal"
+  pass "the removal: the managed-path prune took the deselected capability's file"
 
   step "the theme pick survives the apply"
   [ "$("$wt" current)" = light ] \

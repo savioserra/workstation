@@ -2,10 +2,10 @@
 # The container E2E: THE behavioral verification lane. A throwaway nix
 # container (nixos/nix) receives the flake source, builds the e2e persona's
 # home plane and the proof driver inside, stages the boot home, then runs
-# the driver — the consumer smokes (the launcher shim, the nvim headless boot with the
-# languages composed, the lazy-lock merge, the theme tokens, the agent and
-# terminal planes, the shell init), the selection removal, the
-# apply-driven switch and the receipt — every step loud on the log the
+# the driver — the substrate's own surface (the launcher shim, the switch
+# driver and its routines, the selection verbs, the theme pick and its
+# consumers' links, the terminal-colors guards, the prompt-context
+# publisher, the removal and the receipt) — every step loud on the log the
 # host script greps. This is the fresh-host parity proof: a bare home, one
 # apply from the flake, the resulting home matching the declared
 # expectations.
@@ -122,4 +122,4 @@ grep -q 'workstation-e2e: OK' "$log" \
 	|| { echo 'FAIL: the workstation E2E never completed (no OK marker)' >&2; exit 1; }
 grep 'workstation-e2e:' "$log"
 
-echo 'container E2E (home plane, consumer smokes, the receipt): OK'
+echo 'container E2E (home plane, the substrate surface, the receipt): OK'
