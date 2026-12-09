@@ -1,6 +1,6 @@
 # The languages domain: the members are the granularity; the domain owns the
 # mise plane — the global config (the members' pins merge into its [tools]
-# table), the cd activation and the install.
+# table) and the cd activation; a pinned tool installs on first use.
 { wsLib, ... }:
 {
   imports = [
@@ -49,15 +49,6 @@
         '';
         programs.zsh.initContent = lib.mkOrder 1990 ''
           eval "$(${mise} activate zsh)"
-        '';
-
-        # best-effort at apply: mise's auto-install on use is the backstop
-        home.activation.mise-install = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
-          if ${mise} install --yes >/dev/null 2>&1; then
-            echo "workstation: mise tools installed"
-          else
-            echo "workstation: mise install incomplete — run 'mise install' for the remainder" >&2
-          fi
         '';
       };
     };

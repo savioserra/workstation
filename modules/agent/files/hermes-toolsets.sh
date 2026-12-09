@@ -1,8 +1,9 @@
 #!/bin/sh
-# Converge the hermes session toolsets, disabled MCP servers and enabled plugins in config.yaml.
-# usage: hermes-toolsets <config.yaml> <cli-toolsets,comma> <disabled-mcp,comma> [enabled-plugins,comma] [plugin-toolsets,comma]
+# Converge the hermes session toolsets, disabled MCP servers, enabled plugins and the
+# tool search mode in config.yaml.
+# usage: hermes-toolsets <config.yaml> <cli-toolsets,comma> <disabled-mcp,comma> [enabled-plugins,comma] [plugin-toolsets,comma] [tool-search]
 set -eu
-exec "${PYTHON:-python3}" - "$1" "$2" "${3:-}" "${4:-}" "${5:-}" <<'PYEOF'
+exec "${PYTHON:-python3}" - "$1" "$2" "${3:-}" "${4:-}" "${5:-}" "${6:-}" <<'PYEOF'
 import os
 import re
 import sys
@@ -12,6 +13,7 @@ plugins = [t for t in plug_raw.split(",") if t]
 plugin_toolsets = [t for t in sys.argv[5].split(",") if t]
 want = [t for t in want_raw.split(",") if t]
 off = [t for t in off_raw.split(",") if t]
+tool_search = sys.argv[6]
 
 if not os.path.exists(cfg):
     print("workstation: hermes toolsets ensure deferred — no config.yaml yet")
@@ -75,6 +77,23 @@ elif b and plugin_toolsets:
     if missing:
         text = text[: b.end()] + "".join(f"    - {t}\n" for t in missing) + text[b.end() :]
         changed.append("cli platform toolsets: " + ",".join(missing))
+
+if tool_search:
+    m = re.search(r'^tools:\n  tool_search:\n    enabled: *"?([a-z]+)"? *$', text, re.M)
+    if m:
+        if m.group(1) != tool_search:
+            text = (
+                text[: m.start()]
+                + f'tools:\n  tool_search:\n    enabled: "{tool_search}"'
+                + text[m.end() :]
+            )
+            changed.append(f"tool search {m.group(1)} -> {tool_search}")
+    elif re.search(r"^tools:$", text, re.M):
+        head = re.search(r"^tools:$", text, re.M).end()
+        text = text[:head] + f'\n  tool_search:\n    enabled: "{tool_search}"' + text[head:]
+        changed.append(f"tool search -> {tool_search}")
+    else:
+        print("workstation: hermes tool search ensure deferred — no tools block in config.yaml")
 
 if changed:
     open(cfg, "w", encoding="utf-8").write(text)

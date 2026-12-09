@@ -1,6 +1,5 @@
-# The cli session toolsets, the disabled MCP servers and the enabled plugins, converged into
-# config.yaml at apply by workstation-hermes-toolsets; the tool search mode through
-# `hermes config set`.
+# The cli session toolsets, the disabled MCP servers, the enabled plugins and the tool
+# search mode, converged into config.yaml at apply by workstation-hermes-toolsets.
 { wsLib, ... }:
 let
   toolsets =
@@ -27,7 +26,6 @@ in
       ws = wsLib.capability { inherit config lib pkgs; };
       hermes = config.programs.hermes;
       enabledPlugins = lib.filterAttrs (_: p: p.enable) hermes.plugins;
-      launcher = "${hermes.package}/hermes-launcher";
     in
     {
       options.programs.hermes = {
@@ -72,30 +70,14 @@ in
       };
 
       config = ws.whenOn "agent" {
-        home.activation.ensure-hermes-tool-search =
-          lib.hm.dag.entryAfter
-            [
-              "ensure-hermes-checkout"
-              "ensure-hermes-toolsets"
-            ]
-            ''
-              if [ -f "$HOME/.hermes/config.yaml" ] &&
-                [ "$(${launcher} config get tools.tool_search.enabled </dev/null 2>/dev/null)" != ${lib.escapeShellArg hermes.toolSearch} ]; then
-                if ${launcher} config set tools.tool_search.enabled ${lib.escapeShellArg hermes.toolSearch} </dev/null >/dev/null 2>&1; then
-                  echo "workstation: hermes tool search set to ${hermes.toolSearch}"
-                else
-                  echo "workstation: hermes tool search ensure deferred — config set failed"
-                fi
-              fi
-            '';
-
         home.activation.ensure-hermes-toolsets = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
           ${toolsets pkgs}/bin/workstation-hermes-toolsets \
             "$HOME/.hermes/config.yaml" \
             "${lib.concatStringsSep "," hermes.cliToolsets}" \
             "${lib.concatStringsSep "," hermes.disabledMcpServers}" \
             "${lib.concatStringsSep "," (lib.attrNames enabledPlugins)}" \
-            "${lib.concatStringsSep "," (lib.concatMap (p: p.toolsets) (lib.attrValues enabledPlugins))}"
+            "${lib.concatStringsSep "," (lib.concatMap (p: p.toolsets) (lib.attrValues enabledPlugins))}" \
+            "${hermes.toolSearch}"
         '';
       };
     };
