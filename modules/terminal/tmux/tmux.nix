@@ -52,6 +52,17 @@
         prelude = "SGR_TO_TMUX=${./files/sgr-to-tmux.awk}\n";
         file = ./files/workstation-tmux-context.sh;
       };
+      # the client's advertised theme drives the pick (the hooks live in the
+      # theme consumer's fragment: they exist only with the theme domain)
+      adopt = ws.script {
+        name = "workstation-tmux-adopt";
+        inputs = [
+          config.workstation.theme.program
+          pkgs.tmux
+          pkgs.coreutils
+        ];
+        file = ./files/workstation-tmux-adopt.sh;
+      };
       # in the background, after the direnv and mise hooks moved the
       # environment; the exit status passes through to the prompt
       publish = ''
@@ -152,6 +163,13 @@
                   set -g @tmux2k-theme-switch-colors 'purple text'
                   set -g @tmux2k-theme-switch-popup-type 'direct'
                   set -g @tmux2k-theme-switch-popup-cmd '${config.workstation.theme.program}/bin/workstation-theme toggle >/dev/null 2>&1'
+                  # the client's advertised theme wins, like its size: an
+                  # attached client reports light or dark (tmux asks it, or
+                  # derives it from its background colour) and the pick
+                  # follows when this generation has such a theme
+                  set-hook -g client-attached 'run-shell -b "${adopt}/bin/workstation-tmux-adopt"'
+                  set-hook -g client-light-theme 'run-shell -b "${adopt}/bin/workstation-tmux-adopt light"'
+                  set-hook -g client-dark-theme 'run-shell -b "${adopt}/bin/workstation-tmux-adopt dark"'
                 '';
               # every pick and every apply: the running server re-reads the
               # managed config — its options, the pick (its source-file), the
