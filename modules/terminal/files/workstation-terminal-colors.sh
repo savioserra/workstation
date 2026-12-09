@@ -7,16 +7,30 @@ set -eu
 
 file=$HOME/.config/workstation/terminal-colors
 [ -r "$file" ] || exit 0
-# a terminal, not a pipe
-[ -t 1 ] || exit 0
 # the terminal belongs to this machine: a remote shell does not repaint it
 [ -z "${SSH_CONNECTION-}" ] || exit 0
 seq=$(printf '%s' "$(cat "$file")")
 [ -n "$seq" ] || exit 0
-if [ -n "${TMUX-}" ]; then
-	# through tmux: the DCS wrapper carries the sequences past the server
+if [ -t 1 ]; then
+	# our own terminal; through tmux when a pane owns it
 	# (ESC P tmux; ESC <sequences> BEL ESC \)
-	printf '\033Ptmux;\033%s\033\134' "$seq"
-else
-	printf '%s' "$seq"
+	if [ -n "${TMUX-}" ]; then
+		printf '\033Ptmux;\033%s\033\134' "$seq"
+	else
+		printf '%s' "$seq"
+	fi
+	exit 0
 fi
+
+# No terminal of our own — the tmux bar's switch runs the pick server-side:
+# paint the clients whose session is local (an SSH session's terminal belongs
+# to the machine it was opened from).
+tmux list-clients -F '#{client_tty} #{session_name}' 2>/dev/null | while read -r tty session; do
+	[ -w "$tty" ] || continue
+	# only a session that CARRIES the variable is remote (tmux prints
+	# `-NAME` for a removed one and fails for an unknown one)
+	case "$(tmux show-environment -t "$session" SSH_CONNECTION 2>/dev/null)" in
+	SSH_CONNECTION=*) continue ;;
+	esac
+	printf '%s' "$seq" >"$tty"
+done

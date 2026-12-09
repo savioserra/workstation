@@ -18,7 +18,10 @@
       ws = wsLib.capability { inherit config lib pkgs; };
       program = ws.script {
         name = "workstation-terminal-colors";
-        inputs = [ pkgs.coreutils ];
+        inputs = [
+          pkgs.coreutils
+          pkgs.tmux
+        ];
         file = ./files/workstation-terminal-colors.sh;
       };
       # OSC 11 (the background), OSC 10 (the foreground), OSC 4 (the palette).
