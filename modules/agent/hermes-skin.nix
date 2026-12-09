@@ -1,5 +1,13 @@
-# A hermes skin per theme from the color map tokens; the pick's skin is
-# set on change.
+# A hermes skin from the color map tokens: one skin, the pick's file.
+# | Surface | Owns |
+# | --- | --- |
+# | `.hermes/skins/workstation.yaml` | the pick's skin (a theme consumer's target): every color role, `background` = the theme's bg |
+# | `display.skin` | `workstation` — the pick's reload points it here |
+#
+# One name, linked into the pick: the gateway's skin watcher repaints every
+# live surface when the active skin's file changes, so a pick must move the
+# file the active name resolves to — a per-theme name would only move when
+# the polarity changed.
 { wsLib, ... }:
 {
   flake.modules.homeManager.agent =
@@ -17,10 +25,6 @@
         t:
         let
           p = t.palette;
-        in
-        {
-          name = "workstation-${t.name}";
-          description = "The workstation ${t.name} theme";
           colors = {
             background = p.bg;
             banner_title = p.accent;
@@ -55,25 +59,30 @@
             shell_dollar = p.accent;
             voice_status_bg = p.bg;
           };
-        };
-
-      skinFiles = lib.mapAttrs' (
-        name: t:
-        lib.nameValuePair ".hermes/skins/workstation-${name}.yaml" {
-          source = (pkgs.formats.yaml { }).generate "hermes-skin-${name}.yaml" (hermesSkin t);
-        }
-      ) ws.themeTokens;
+        in
+        ''
+          name: workstation
+          description: The workstation ${t.name} theme
+          colors:
+        ''
+        + lib.concatMapStrings (key: "  ${key}: '${colors.${key}}'\n") (lib.attrNames colors);
     in
     {
       config = ws.whenOn "agent" {
-        home.file = ws.whenOn "theme" skinFiles;
-
         workstation.theme = ws.whenOn "theme" {
-          consumers.hermes.reload = ''
-            if [ "$(${launcher} config get display.skin </dev/null 2>/dev/null)" != "workstation-$THEME" ]; then
-              ${launcher} config set display.skin "workstation-$THEME" </dev/null >/dev/null 2>&1 || true
-            fi
-          '';
+          consumers.hermes = {
+            file = "hermes-skin.yaml";
+            target = ".hermes/skins/workstation.yaml";
+            render = hermesSkin;
+            # the name is constant: read the config file, never boot the CLI
+            # (a launcher start costs seconds on a loaded host, every pick)
+            reload = ''
+              cfg="''${HERMES_HOME:-$HOME/.hermes}/config.yaml"
+              if ! grep -qE '^[[:space:]]*skin:[[:space:]]*workstation[[:space:]]*(#.*)?$' "$cfg" 2>/dev/null; then
+                ${launcher} config set display.skin workstation </dev/null >/dev/null 2>&1 || true
+              fi
+            '';
+          };
         };
       };
     };

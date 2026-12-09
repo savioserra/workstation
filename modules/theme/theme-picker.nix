@@ -44,6 +44,7 @@
           DEFAULT=${cfg.default}
           reload_consumers() {
           THEME=$(picked) || return 0
+          export THEME
           ${lib.concatMapStrings (c: c.reload) (builtins.attrValues cfg.consumers)}:
           :
           }

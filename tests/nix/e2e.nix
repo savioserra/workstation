@@ -319,9 +319,9 @@ writeShellScriptBin "workstation-e2e" ''
     || fail "theme plane" "workstation-theme light failed"
   [ "$("$wt" current)" = light ] \
     || fail "theme plane" "the pick did not move to light"
-  grep -qx "  background: '#f5f2ea'" "$home/.hermes/skins/workstation-light.yaml" \
-    || fail "theme plane" "the hermes light skin did not render from the light tokens"
-  grep -q 'config set display.skin "workstation-$THEME"' "$(readlink -f "$wt")" \
+  grep -qx "  background: '#f5f2ea'" "$home/.hermes/skins/workstation.yaml" \
+    || fail "theme plane" "the hermes skin did not render the light pick's background"
+  grep -q 'config set display.skin workstation' "$(readlink -f "$wt")" \
     || fail "theme plane" "the pick does not switch the hermes skin"
   grep -qx 'accent = "#023c75"' "$home/.config/starship.toml" \
     || fail "theme plane" "the starship palette did not follow the light pick"
