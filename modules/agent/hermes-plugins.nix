@@ -3,6 +3,7 @@
 # | Plugin | Provides |
 # | --- | --- |
 # | questionnaire | `questionnaire`, `multistep`: a full-screen form in a tmux popup; password answers as 0600 files |
+# | research | `research`: a question answered from fetched sources, remembered in Hindsight, with a live progress popup |
 { wsLib, ... }:
 {
   flake.modules.homeManager.agent =
@@ -45,6 +46,17 @@
           toolsets = [ "questionnaire" ];
           source = pkgs.runCommand "hermes-plugin-questionnaire" { } ''
             cp -r ${./plugins/questionnaire} $out
+            chmod -R u+w $out
+            substituteInPlace $out/__init__.py --replace-fail @tmux@ ${lib.getExe pkgs.tmux}
+            substituteInPlace $out/__init__.py --replace-fail @python@ ${lib.getExe pkgs.python3}
+          '';
+        };
+
+        programs.hermes.plugins.research = {
+          enable = lib.mkDefault true;
+          toolsets = [ "research" ];
+          source = pkgs.runCommand "hermes-plugin-research" { } ''
+            cp -r ${./plugins/research} $out
             chmod -R u+w $out
             substituteInPlace $out/__init__.py --replace-fail @tmux@ ${lib.getExe pkgs.tmux}
             substituteInPlace $out/__init__.py --replace-fail @python@ ${lib.getExe pkgs.python3}

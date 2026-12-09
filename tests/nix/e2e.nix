@@ -155,6 +155,19 @@ writeShellScriptBin "workstation-e2e" ''
     || fail "agent runtime stack" "the deployed pin manifest carries no engine rev"
   pass "agent runtime stack"
 
+  step "agent plugins served (the research plugin: the tree, the toolset in the session toolsets)"
+  [ -L "$home/.hermes/plugins/research" ] \
+    || fail "agent plugins" "$home/.hermes/plugins/research is not the declared entry symlink"
+  for part in __init__.py plugin.yaml runner.py hindsight_client.py; do
+    [ -r "$home/.hermes/plugins/research/$part" ] \
+      || fail "agent plugins" "the research plugin carries no $part"
+  done
+  grep -q 'research' "$home/.hermes/plugins/research/plugin.yaml" \
+    || fail "agent plugins" "the research plugin's manifest carries no research tool"
+  grep -q '@tmux@' "$home/.hermes/plugins/research/__init__.py" \
+    && fail "agent plugins" "the research plugin still carries the unsubstituted tmux placeholder"
+  pass "agent plugins served"
+
   step "agent skills served as declared entry symlinks"
   [ -L "$home/.hermes/skills/secrets" ] \
     || fail "agent skills" "$home/.hermes/skills/secrets is not the declared entry symlink"

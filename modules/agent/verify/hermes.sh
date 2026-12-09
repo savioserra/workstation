@@ -83,6 +83,16 @@ for entry in "$home"/.hermes/plugins/*; do
   [ -f "$entry/plugin.yaml" ] || fail "served plugin at $entry carries no plugin.yaml"
 done
 
+# The research plugin: served, and its toolset carried by the session toolsets.
+if [ -L "$home/.hermes/plugins/research" ]; then
+  for part in __init__.py plugin.yaml runner.py hindsight_client.py; do
+    [ -f "$home/.hermes/plugins/research/$part" ] ||
+      fail "the research plugin at $home/.hermes/plugins/research carries no $part"
+  done
+  grep -q 'research' "$home/.hermes/config.yaml" 2>/dev/null ||
+    fail "the research plugin is served but the session toolsets do not carry it"
+fi
+
 # Runtime: the pinned interpreter, the hermes launcher, and the consumer smoke.
 # The smoke runs with HOME anchored at the verify home: the launcher resolves
 # its interpreter and checkout from $HOME, exactly as a converged host's

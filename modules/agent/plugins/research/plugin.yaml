@@ -1,0 +1,6 @@
+name: research
+version: 1.0.0
+description: "Research a question end to end: recall the operator's tool preference from Hindsight, fetch the sources, transform them into Hindsight documents, then reflect over them — with a live TUI."
+author: workstation
+provides_tools:
+  - research

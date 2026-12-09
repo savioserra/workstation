@@ -16,6 +16,7 @@
     ./hermes-skills.nix
     ./hermes-toolsets.nix
     ./hermes-plugins.nix
+    ./hermes-research.nix
     ./hermes-skin.nix
     ./hermes-gateway.nix
   ];
