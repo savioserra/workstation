@@ -177,16 +177,6 @@ writeShellScriptBin "workstation-e2e" ''
     || fail "theme plane" "workstation-theme toggle failed"
   [ "$("$wt" current)" = light ] \
     || fail "theme plane" "the toggle did not flip dark back to light"
-  # a client's advertised theme drives the pick; an appearance this
-  # generation lacks leaves it alone
-  "$wt" adopt dark >/dev/null 2>&1 \
-    || fail "theme plane" "workstation-theme adopt dark failed"
-  [ "$("$wt" current)" = dark ] \
-    || fail "theme plane" "the pick did not follow the advertised dark appearance"
-  "$wt" adopt sepia >/dev/null 2>&1 \
-    || fail "theme plane" "adopting an unknown appearance must not fail"
-  [ "$("$wt" current)" = dark ] \
-    || fail "theme plane" "an unknown appearance moved the pick"
   "$wt" light >/dev/null \
     || fail "theme plane" "workstation-theme light failed"
   pass "theme plane"

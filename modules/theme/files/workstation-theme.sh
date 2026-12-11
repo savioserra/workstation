@@ -72,22 +72,6 @@ toggle)
 	reload_consumers
 	printf 'workstation: theme %s\n' "$name"
 	;;
-adopt)
-	# an attached client's advertised appearance: honored when this
-	# generation has such a theme; silent, and never an error — a client
-	# that reports nothing, or an appearance this generation lacks, leaves
-	# the pick alone
-	[ $# -eq 2 ] || die 'usage: workstation theme adopt <light|dark>' 2
-	case $2 in
-	light | dark) ;;
-	*) exit 0 ;;
-	esac
-	name=$(resolve "$2") || exit 0
-	if [ "$name" != "$(picked || true)" ]; then
-		pick "$name"
-		reload_consumers
-	fi
-	;;
 list)
 	now=$(picked || true)
 	for dir in "$THEMES"/*/; do
