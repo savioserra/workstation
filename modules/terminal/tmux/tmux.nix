@@ -63,6 +63,39 @@
           }
         fi
       '';
+      # the program-status bridge: a pane's reports become the status the
+      # outer terminal shows for the client focused on that pane
+      status = ws.script {
+        name = "workstation-tmux-status";
+        inputs = [
+          pkgs.tmux
+          pkgs.gawk
+          pkgs.coreutils
+          pkgs.gnugrep
+        ];
+        prelude = "STATUS_AWK=${./files/tmux-status.awk}\n";
+        file = ./files/workstation-tmux-status.sh;
+      };
+      # every pane and client event re-syncs: collectors on pipe-less panes,
+      # stale state pruned, each client's terminal written
+      statusSync = "run-shell '${status}/bin/workstation-tmux-status sync'";
+      statusHooks = [
+        "after-new-window"
+        "after-split-window"
+        "session-created"
+        "window-linked"
+        "after-new-session"
+        "after-select-pane"
+        "after-select-window"
+        "session-window-changed"
+        "window-pane-changed"
+        "client-session-changed"
+        "client-attached"
+        "client-detached"
+        "pane-exited"
+        "pane-died"
+        "after-kill-pane"
+      ];
     in
     ws.capability [ "terminal" "tmux" ] {
       description = "the tmux multiplexer with the tmux2k status bar";
@@ -78,6 +111,11 @@
             ".config/tmux/tmux.conf".source =
               config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/.tmux.conf";
             ".tmux/plugins/tmux2k".source = tmux2k;
+            # the bridge's hooks, with the generation's store path; the
+            # managed config sources it
+            ".config/tmux/workstation-status.conf".text =
+              lib.concatStringsSep "\n" (map (hook: "set-hook -g ${hook} \"${statusSync}\"") statusHooks)
+              + "\n${statusSync}\n";
           };
         }
         {

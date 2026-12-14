@@ -28,3 +28,4 @@
 | [secrets.md](secrets.md) | The 1Password boundary, operator setup |
 | [nvim.md](nvim.md) | The editor laws, the lock restores |
 | [theme.md](theme.md) | The pick, the consumer laws |
+| [tmux.md](tmux.md) | The multiplexer's external constraints |
