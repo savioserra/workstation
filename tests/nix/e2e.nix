@@ -192,7 +192,9 @@ writeShellScriptBin "workstation-e2e" ''
   PATH="$(dirname "$tmux_bin"):$PATH" "$tmux_bin" -L e2e-tc -f "$tconf" new-session -d -x 120 -y 20 'bash --norc -i' \
     || fail "terminal colors" "no tmux session for the terminal-colors pane"
   tc_pane=$("$tmux_bin" -L e2e-tc list-panes -F '#{pane_id}' | head -n 1)
-  "$tmux_bin" -L e2e-tc pipe-pane -o -t "$tc_pane" 'cat > /tmp/e2e-term-colors.out'
+  # the pane may already carry the program-status collector: this step's
+  # capture replaces whatever pipe the pane has
+  "$tmux_bin" -L e2e-tc pipe-pane -t "$tc_pane" 'cat > /tmp/e2e-term-colors.out'
   "$tmux_bin" -L e2e-tc send-keys -t "$tc_pane" -l "$prog"
   "$tmux_bin" -L e2e-tc send-keys -t "$tc_pane" Enter
   i=0
