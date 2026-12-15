@@ -306,6 +306,28 @@ writeShellScriptBin "workstation-e2e" ''
   unset shim_bin
   pass "selection verbs live (a writable checkout copy: selected, add, dedup, refusals)"
 
+  step "the pubsub bus (the generation's unit, started by hand: no systemd in the lane)"
+  bus_unit="$activationMinusGo/home-files/.config/systemd/user/workstation-pubsub.service"
+  [ -r "$bus_unit" ] \
+    || fail "the pubsub bus" "$bus_unit is missing from the generation"
+  bus_exec=$(sed -n 's/^ExecStart=//p' "$bus_unit" | head -n 1)
+  [ -n "$bus_exec" ] \
+    || fail "the pubsub bus" "the unit carries no ExecStart"
+  export XDG_RUNTIME_DIR="$home/.runtime"
+  export XDG_STATE_HOME="$home/.state"
+  mkdir -p "$XDG_RUNTIME_DIR/workstation" "$XDG_STATE_HOME" "$home/.cache"
+  bus_cmd=''${bus_exec//%t/$XDG_RUNTIME_DIR}
+  bus_cmd=''${bus_cmd//%S/$XDG_STATE_HOME}
+  bash -c "$bus_cmd" >"$home/.cache/e2e-bus.log" 2>&1 &
+  bus_pid=$!
+  for _ in $(seq 1 100); do
+    [ -S "$XDG_RUNTIME_DIR/workstation/pubsub.sock" ] && break
+    sleep 0.1
+  done
+  [ -S "$XDG_RUNTIME_DIR/workstation/pubsub.sock" ] \
+    || fail "the pubsub bus" "the socket never appeared ($(tail -n 3 "$home/.cache/e2e-bus.log" 2>/dev/null))"
+  pass "the pubsub bus"
+
   step "apply-driven switch (the removal apply: go deselected, next generation)"
   staged_switch=$(find_client workstation-switch) \
     || fail "apply-driven switch" "the staged switch driver is not on PATH"
@@ -323,7 +345,8 @@ writeShellScriptBin "workstation-e2e" ''
   "$tmux_bin" kill-server >/dev/null 2>&1 || true
   [ "$live_border" = top ] \
     || fail "the running tmux server follows the apply" "the server carries '$live_border' as its pane-border-status, not the managed config's"
-  pass "the running tmux server follows the apply"
+  pass "the running tmux server follows the apply (the pick published, the bus dispatched, the consumer sourced)"
+  kill "$bus_pid" >/dev/null 2>&1 || true
 
   step "routines on the switch (the outgoing teardown before the activation, the incoming activate routine after)"
   [ -r "$routines_log" ] || fail "routines on the switch" "no routine ran (no $routines_log)"

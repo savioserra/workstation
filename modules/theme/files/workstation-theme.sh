@@ -4,12 +4,12 @@
 # | --- | --- |
 # | (bare), current | the picked theme |
 # | list | every theme of this generation, the pick starred |
-# | <name>, set <name> | re-link $STATE/current to $THEMES/<name>, reload the consumers |
+# | <name>, set <name> | re-link $STATE/current to $THEMES/<name>, publish the change |
 # | toggle | pick the other appearance: the theme named after it, else its first theme |
-# | seed | link the default when no live pick exists, reload the consumers |
-# | reload | the consumers re-read their files |
+# | seed | link the default when no live pick exists, publish the change |
+# | reload | publish the change: the subscribers re-read their files |
 #
-# THEMES, STATE, DEFAULT and reload_consumers come from the prelude.
+# THEMES, STATE, DEFAULT and publish_changed come from the prelude.
 set -eu
 
 current="$STATE/current"
@@ -69,7 +69,7 @@ toggle)
 	esac
 	name=$(resolve "$want") || die "no $want theme in this generation" 2
 	pick "$name"
-	reload_consumers
+	publish_changed
 	printf 'workstation: theme %s\n' "$name"
 	;;
 list)
@@ -89,10 +89,10 @@ seed)
 		pick "$DEFAULT"
 		printf 'workstation: theme %s (the default)\n' "$DEFAULT"
 	fi
-	reload_consumers
+	publish_changed
 	;;
 reload)
-	reload_consumers
+	publish_changed
 	;;
 set | *)
 	if [ "$verb" = set ]; then
@@ -103,7 +103,7 @@ set | *)
 		name=$verb
 	fi
 	pick "$name"
-	reload_consumers
+	publish_changed
 	printf 'workstation: theme %s\n' "$name"
 	;;
 esac

@@ -2,7 +2,7 @@
 # | Surface | Owns |
 # | --- | --- |
 # | `.hermes/skins/workstation.yaml` | the pick's skin (a theme consumer's target): every color role, `background` = the theme's bg |
-# | `display.skin` | `workstation` — the pick's reload points it here |
+# | `display.skin` | `workstation` — the pick's subscriber points it here |
 #
 # One name, linked into the pick: the gateway's skin watcher repaints every
 # live surface when the active skin's file changes, so a pick must move the
@@ -20,6 +20,18 @@
     let
       ws = wsLib.capability { inherit config lib pkgs; };
       launcher = "${config.programs.hermes.package}/hermes-launcher";
+
+      themeReload = pkgs.writeShellApplication {
+        name = "workstation-hermes-theme-reload";
+        runtimeInputs = [ pkgs.gnugrep ];
+        text = ''
+          read -r envelope || true
+          cfg="''${HERMES_HOME:-$HOME/.hermes}/config.yaml"
+          if ! grep -qE '^[[:space:]]*skin:[[:space:]]*workstation[[:space:]]*(#.*)?$' "$cfg" 2>/dev/null; then
+            ${launcher} config set display.skin workstation </dev/null >/dev/null 2>&1 || true
+          fi
+        '';
+      };
 
       hermesSkin =
         t:
@@ -74,16 +86,20 @@
             file = "hermes-skin.yaml";
             target = ".hermes/skins/workstation.yaml";
             render = hermesSkin;
-            # the name is constant: read the config file, never boot the CLI
-            # (a launcher start costs seconds on a loaded host, every pick)
-            reload = ''
-              cfg="''${HERMES_HOME:-$HOME/.hermes}/config.yaml"
-              if ! grep -qE '^[[:space:]]*skin:[[:space:]]*workstation[[:space:]]*(#.*)?$' "$cfg" 2>/dev/null; then
-                ${launcher} config set display.skin workstation </dev/null >/dev/null 2>&1 || true
-              fi
-            '';
           };
         };
+
+        # the name is constant: read the config file, never boot the CLI
+        # (a launcher start costs seconds on a loaded host, every pick)
+        workstation.pubsub = ws.whenOn "theme" (
+          ws.whenOn "pubsub" {
+            consumers.hermesTheme = {
+              events = [ "theme.changed" ];
+              kind = "exec";
+              command = [ "${themeReload}/bin/workstation-hermes-theme-reload" ];
+            };
+          }
+        );
       };
     };
 }

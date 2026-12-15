@@ -4,7 +4,7 @@
 # | --- | --- |
 # | `.config/workstation/terminal-colors` | the pick's sequences (a theme consumer) |
 # | the shell init | the sequences at every local shell's start |
-# | the pick's reload | the sequences right after a pick |
+# | the pick's subscriber | the sequences right after a pick |
 { wsLib, ... }:
 {
   flake.modules.homeManager.terminal =
@@ -28,6 +28,14 @@
       # Nix strings do not carry escape bytes: the JSON parser does.
       esc = builtins.fromJSON "\"\\u001b\"";
       bel = builtins.fromJSON "\"\\u0007\"";
+      # a pick repaints the terminal at once
+      themeReload = pkgs.writeShellApplication {
+        name = "workstation-terminal-colors-theme";
+        text = ''
+          read -r envelope || true
+          ${program}/bin/workstation-terminal-colors || true
+        '';
+      };
       osc =
         t:
         lib.concatStrings [
@@ -48,9 +56,18 @@
             file = "terminal-colors";
             target = ".config/workstation/terminal-colors";
             render = osc;
-            reload = "${program}/bin/workstation-terminal-colors || true\n";
           };
         };
+
+        workstation.pubsub = ws.whenOn "theme" (
+          ws.whenOn "pubsub" {
+            consumers.terminalColorsTheme = {
+              events = [ "theme.changed" ];
+              kind = "exec";
+              command = [ "${themeReload}/bin/workstation-terminal-colors-theme" ];
+            };
+          }
+        );
 
         # every local shell paints the terminal with the pick
         programs.bash.initExtra = lib.mkOrder 155 ''

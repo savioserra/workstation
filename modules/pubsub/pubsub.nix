@@ -34,6 +34,14 @@
       description = "the workstation pubsub bus";
       default = true;
       options = {
+        program = lib.mkOption {
+          type = lib.types.package;
+          readOnly = true;
+          default = pkg.app;
+          defaultText = lib.literalMD "the `workstation-pubsub` program";
+          description = "The bus's program (`bin/workstation-pubsub`): publishers call it by store path.";
+        };
+
         consumers = lib.mkOption {
           type = lib.types.attrsOf (
             lib.types.submodule {

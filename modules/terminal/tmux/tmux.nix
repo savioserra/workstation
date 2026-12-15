@@ -85,6 +85,19 @@
         prelude = "STATUS_AWK=${./files/tmux-status.awk}\nWORKSTATION_HOST=${hostLabel}\n";
         file = ./files/workstation-tmux-status.sh;
       };
+      # a pick re-reads the managed config in the running server: its options,
+      # the pick (its source-file), the tmux2k run; tmux with stdin off the
+      # tty: no terminfo load for $TERM, which the darwin activation sets to
+      # unknown
+      themeReload = pkgs.writeShellApplication {
+        name = "workstation-tmux-theme-reload";
+        text = ''
+          read -r envelope || true
+          if ${pkgs.tmux}/bin/tmux has-session </dev/null 2>/dev/null; then
+            ${pkgs.tmux}/bin/tmux source-file "$HOME/.tmux.conf" </dev/null 2>/dev/null || true
+          fi
+        '';
+      };
       # every pane and client event re-syncs: collectors on pipe-less panes,
       # stale state pruned, each client's terminal written
       notifyFlag = if config.workstation.terminal.tmux.notify then "1" else "0";
@@ -217,17 +230,19 @@
                   set -g @tmux2k-theme-switch-popup-type 'direct'
                   set -g @tmux2k-theme-switch-popup-cmd '${config.workstation.theme.program}/bin/workstation-theme toggle >/dev/null 2>&1'
                 '';
-              # every pick and every apply: the running server re-reads the
-              # managed config — its options, the pick (its source-file), the
-              # tmux2k run; tmux with stdin off the tty: no terminfo load for
-              # $TERM, which the darwin activation sets to unknown
-              reload = ''
-                if ${pkgs.tmux}/bin/tmux has-session </dev/null 2>/dev/null; then
-                  ${pkgs.tmux}/bin/tmux source-file "$HOME/.tmux.conf" </dev/null 2>/dev/null || true
-                fi
-              '';
             };
           };
+        }
+        {
+          workstation.pubsub = ws.whenOn "theme" (
+            ws.whenOn "pubsub" {
+              consumers.tmuxTheme = {
+                events = [ "theme.changed" ];
+                kind = "exec";
+                command = [ "${themeReload}/bin/workstation-tmux-theme-reload" ];
+              };
+            }
+          );
         }
         {
           # the running server keeps serving after a switch moved the

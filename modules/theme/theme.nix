@@ -108,7 +108,7 @@
           file = lib.mkOption {
             type = lib.types.nullOr lib.types.str;
             default = null;
-            description = "The consumer's file inside each theme dir; null for a reload-only consumer.";
+            description = "The consumer's file inside each theme dir; null when the consumer renders no file.";
           };
           target = lib.mkOption {
             type = lib.types.nullOr lib.types.str;
@@ -124,11 +124,6 @@
             type = lib.types.functionTo lib.types.lines;
             default = _: "";
             description = "One theme's tokens (workstation.theme.tokens.<theme>) to the file text.";
-          };
-          reload = lib.mkOption {
-            type = lib.types.lines;
-            default = "";
-            description = "Shell lines run after a pick and after every apply; $THEME names the pick.";
           };
         };
       };
@@ -157,7 +152,7 @@
         consumers = lib.mkOption {
           type = lib.types.attrsOf consumerType;
           default = { };
-          description = "Theme consumers: a file rendered per theme under ~/.local/share/workstation/themes/<theme>/ and read through ~/.local/state/workstation/theme/current, a reload hook, or both; contributors guard with whenOn \"theme\".";
+          description = "Theme consumers: a file rendered per theme under ~/.local/share/workstation/themes/<theme>/ and read through ~/.local/state/workstation/theme/current; a consumer that must re-read a pick subscribes to the bus's theme.changed itself. Contributors guard with whenOn \"theme\".";
         };
         tokens = lib.mkOption {
           type = lib.types.attrsOf lib.types.raw;
