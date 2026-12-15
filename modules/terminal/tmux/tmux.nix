@@ -71,20 +71,9 @@
         in
         if host != null && builtins.match "[A-Za-z0-9._-]+" host != null then host else "";
 
-      # the program-status bridge: a pane's reports become the status the
-      # outer terminal shows for the client focused on that pane
-      status = ws.script {
-        name = "workstation-tmux-status";
-        inputs = [
-          pkgs.tmux
-          pkgs.gawk
-          pkgs.coreutils
-          pkgs.gnugrep
-          pkgs.procps
-        ];
-        prelude = "STATUS_AWK=${./files/tmux-status.awk}\nWORKSTATION_HOST=${hostLabel}\n";
-        file = ./files/workstation-tmux-status.sh;
-      };
+      # the pubsub side: the adapter publishes what the panes report and what
+      # the server says, the render consumer draws it
+      pkg = import ./package.nix { inherit pkgs; };
       # a pick re-reads the managed config in the running server: its options,
       # the pick (its source-file), the tmux2k run; tmux with stdin off the
       # tty: no terminfo load for $TERM, which the darwin activation sets to
@@ -102,36 +91,7 @@
           fi
         '';
       };
-      # every pane and client event re-syncs: collectors on pipe-less panes,
-      # stale state pruned, each client's terminal written
       notifyFlag = if config.workstation.terminal.tmux.notify then "1" else "0";
-      statusSync = "run-shell '${status}/bin/workstation-tmux-status sync #{socket_path} ${notifyFlag}'";
-      # an attachment redraws the whole screen: the second sync lands after it
-      statusAttach =
-        "run-shell '${status}/bin/workstation-tmux-status sync #{socket_path} ${notifyFlag}; sleep 3; "
-        + "${status}/bin/workstation-tmux-status sync #{socket_path} ${notifyFlag}'";
-      statusHooks = [
-        "after-new-window"
-        "after-split-window"
-        "session-created"
-        "window-linked"
-        "after-new-session"
-        "after-select-pane"
-        "after-select-window"
-        "session-window-changed"
-        "window-pane-changed"
-        "window-renamed"
-        "session-renamed"
-        "pane-title-changed"
-        "client-session-changed"
-        "client-detached"
-        "client-focus-in"
-        "client-focus-out"
-        "pane-exited"
-        "pane-died"
-        "after-kill-pane"
-        "after-pipe-pane"
-      ];
     in
     ws.capability [ "terminal" "tmux" ] {
       description = "the tmux multiplexer with the tmux2k status bar";
@@ -140,12 +100,15 @@
         notify = lib.mkOption {
           type = lib.types.bool;
           default = true;
-          description = "The bridge posts a terminal notification when a pane's record turns blocked, error or done and no focused client shows that pane.";
+          description = "The render consumer posts a terminal notification when a pane's record turns blocked, error or done and no client shows that pane.";
         };
       };
       config = lib.mkMerge [
         {
-          home.packages = [ pkgs.tmux ];
+          home.packages = [
+            pkgs.tmux
+            pkg.adapter
+          ];
           home.file = {
             ".tmux.conf".source = ./files/.tmux.conf;
             # the XDG config is a symlink to the managed one: a tmux that
@@ -154,11 +117,6 @@
             ".config/tmux/tmux.conf".source =
               config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/.tmux.conf";
             ".tmux/plugins/tmux2k".source = tmux2k;
-            # the bridge's hooks, with the generation's store path; the
-            # managed config sources it
-            ".config/tmux/workstation-status.conf".text =
-              lib.concatStringsSep "\n" (map (hook: "set-hook -g ${hook} \"${statusSync}\"") statusHooks)
-              + "\nset-hook -g client-attached \"${statusAttach}\"\n${statusSync}\n";
           };
         }
         {
@@ -246,6 +204,59 @@
                 command = [ "${themeReload}/bin/workstation-tmux-theme-reload" ];
               };
             }
+          );
+        }
+        {
+          # the panes' reports and the server's state, read from the bus
+          workstation.pubsub = ws.whenOn "pubsub" {
+            consumers.tmux = {
+              events = [
+                "agent.*"
+                "pane.*"
+                "client.*"
+                "tmux.*"
+              ];
+              kind = "stream";
+              command = [
+                "${pkg.render}/bin/workstation-tmux-render"
+                "--notify"
+                notifyFlag
+              ];
+            };
+            publishers.tmux.types = [
+              "agent.state"
+              "pane.state"
+              "client.state"
+              "tmux.server"
+            ];
+          };
+
+          # the adapter holds the control-mode connections and the hooks: a
+          # switch moved the generation's binary, so the running one restarts
+          systemd.user.services.workstation-tmux-adapter = ws.whenOn "pubsub" (
+            lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
+              Unit.Description = "the tmux pubsub adapter";
+              Service = {
+                ExecStart = lib.concatStringsSep " " [
+                  "${pkg.adapter}/bin/workstation-tmux-adapter"
+                  "run"
+                  "--bus"
+                  "%t/workstation/pubsub.sock"
+                ];
+                Environment = [ "WORKSTATION_HOST=${hostLabel}" ];
+                Restart = "always";
+                RestartSec = 1;
+              };
+              Install.WantedBy = [ "default.target" ];
+            }
+          );
+
+          workstation.routines.activate.tmuxAdapterRestart = ws.whenOn "pubsub" (
+            lib.mkIf pkgs.stdenv.hostPlatform.isLinux ''
+              if ${pkgs.systemd}/bin/systemctl --user is-active --quiet workstation-tmux-adapter.service 2>/dev/null; then
+                ${pkgs.systemd}/bin/systemctl --user restart workstation-tmux-adapter.service >/dev/null 2>&1 || true
+              fi
+            ''
           );
         }
         {

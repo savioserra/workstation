@@ -64,6 +64,19 @@ in
       ln -s ${pkg.tests} "$out/tests"
     '';
 
+  # the tmux app: its adapter, its render consumer and its typecheck
+  tmux-pubsub =
+    let
+      pkg = import ../../modules/terminal/tmux/package.nix { inherit pkgs; };
+    in
+    pkgs.runCommand "workstation-check-tmux-pubsub" { } ''
+      mkdir -p "$out"
+      ln -s ${pkg.adapter} "$out/adapter"
+      ln -s ${pkg.render} "$out/render"
+      ln -s ${pkg.typecheck} "$out/typecheck"
+      ln -s ${pkg.tests} "$out/tests"
+    '';
+
   switch-driver =
     let
       # the outgoing routine tree both gate drivers carry: each routine
