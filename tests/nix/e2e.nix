@@ -203,9 +203,10 @@ writeShellScriptBin "workstation-e2e" ''
     sleep 0.25
     i=$((i + 1))
   done
+  tc_pipe=$(PATH="$(dirname "$tmux_bin"):$PATH" "$tmux_bin" -L e2e-tc display -p -t "$tc_pane" '#{pane_pipe}' 2>/dev/null || echo gone)
   "$tmux_bin" -L e2e-tc kill-server >/dev/null 2>&1 || true
   grep -aq ']11;#' /tmp/e2e-term-colors.out 2>/dev/null \
-    || fail "terminal colors" "the program painted no background sequence in a pane's terminal"
+    || fail "terminal colors" "the program painted no background sequence in a pane's terminal (capture $(wc -c </tmp/e2e-term-colors.out 2>/dev/null || echo 0) bytes; the pick's file resolves to $(readlink -f "$home/.config/workstation/terminal-colors" 2>/dev/null || echo nothing); pane pipe $tc_pipe)"
   pass "terminal colors"
 
   step "prompt context in the pane border (the publisher sets the pane option, the border renders it, the status survives)"
