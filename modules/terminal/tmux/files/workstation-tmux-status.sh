@@ -35,6 +35,9 @@ tmux_cmd() { command tmux -S "$tmux_socket" "$@"; }
 # the pane border's right side: user@host, the machine's canonical name
 host=${WORKSTATION_HOST:-$(uname -n | cut -d. -f1)}
 host_segment="[ $(id -un)@$host]"
+# between the agent's status group and the session title: the pane border's
+# own line glyph
+border_gap="────────────────────"
 
 sanitize() { printf '%s' "$1" | tr '/.' '__'; }
 
@@ -612,7 +615,7 @@ publish_decoration() {
 	model=$(printf '%s' "$model" | sed 's/#/##/g')
 	line="[#[fg=$colour]$w_state#[default]"
 	[ -z "$model" ] || line="$line@$model"
-	line="$line] --- $topic"
+	line="$line]$border_gap$topic"
 	tmux_cmd set-option -p -t "$1" @workstation-agent "$line" >/dev/null 2>&1 || true
 	printf '%s\n' "$key" >"$dfile" 2>/dev/null || true
 }
