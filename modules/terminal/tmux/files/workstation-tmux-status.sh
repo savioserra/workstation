@@ -539,13 +539,15 @@ publish_decoration() {
 		fi
 		return 0
 	fi
-	key="$w_state|$w_kind|$w_app"
+	p_title=$(tmux_cmd display-message -p -t "$1" '#{pane_title}' 2>/dev/null) || return 0
+	p_meta=$(tmux_cmd display-message -p -t "$1" '#{session_name} #{pane_width}' 2>/dev/null) || return 0
+	p_sess=${p_meta% *}
+	p_width=${p_meta##* }
+	key="$w_state|$w_kind|$w_app|$p_title|$p_width"
 	if [ -f "$dfile" ]; then
 		read -r last <"$dfile" || true
 		[ "$key" != "$last" ] || return 0
 	fi
-	p_title=$(tmux_cmd display-message -p -t "$1" '#{pane_title}' 2>/dev/null) || return 0
-	p_sess=$(tmux_cmd display-message -p -t "$1" '#{session_name}' 2>/dev/null) || return 0
 	# the terminal title the ui-tui writes: `<marker> <session name> · <model>
 	# · <cwd>`, name and cwd omitted when empty, a plain brand string when no
 	# model is known. The model is the segment before the cwd, or the last
@@ -602,6 +604,17 @@ publish_decoration() {
 	esac
 	if [ -z "$topic" ] || [ "$topic" = "$p_sess" ]; then
 		topic=$p_sess
+	fi
+	# the line's own width: the bracket, the gap, the border's right side
+	left=$((2 + ${#w_state} + 4))
+	[ -z "$model" ] || left=$((left + 1 + ${#model}))
+	room=$((p_width - left - ${#host_segment} - 9))
+	if [ "${#topic}" -gt "$room" ]; then
+		if [ "$room" -gt 1 ]; then
+			topic=$(printf '%s' "$topic" | gawk -v n="$room" '{ print substr($0, 1, n - 1) "…" }')
+		else
+			topic=
+		fi
 	fi
 	case $w_state in
 	working) colour=colour214 ;;
