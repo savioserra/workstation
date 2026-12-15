@@ -14,15 +14,17 @@ options, the client terminals' status and the notifications.
 
 | Source | What it feeds |
 | --- | --- |
-| one control-mode connection per session | every pane's output (`%output`), the structure notifications |
-| hooks (`pane-title-changed`, `client-attached`, `client-detached`, `client-focus-in`, `client-focus-out`) | what control mode does not report |
-| a poll | the server pid, the pane and client sets, the sessions |
+| one collector per pane (`pipe-pane -O`) | that pane's output: every `OSC 7501` report and `OSC 133;A` prompt mark |
+| hooks (`pane-title-changed`, `client-attached`, `client-detached`, `client-focus-in`, `client-focus-out`) | what a pane's output cannot say |
+| a poll | the server pid, the pane and client sets, the collectors |
 
 External constraints — what the code cannot say.
 
 | Constraint | Consequence |
 | --- | --- |
-| A pane's output reaches the adapter through control mode | a session with no connection reports nothing until the adapter attaches; the poll and the notifications re-attach |
+| A pane carries one pipe | `pipe-pane` replaces the pane's pipe; a collector is opened only on a pane with no pipe, so a pane piped elsewhere reports nothing |
+| A collector of an earlier bridge is adopted | the adapter takes over a pane whose pipe is the previous bridge's collector for this server; any other pipe is left alone |
+| No control-mode connection | a `tmux -C attach` per session ended the active pane's shell when a terminal client attached; the adapter reads panes through pipes instead |
 | The feature-detection probe cannot be won | tmux answers DA1 itself before the program can reply; a program that reports only when the reply precedes DA1 stays silent inside tmux and publishes its state another way |
 | The terminal owns "seen" | `done` and `error` stay advertised until the outer terminal stops showing them |
 | `state=clear` with no id is terminal-wide | a pane that reports nothing while focused clears every record on that terminal, including one a passthrough-wrapped pane wrote directly |
