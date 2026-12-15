@@ -3,7 +3,7 @@
 # pane.
 # | Mode | Does |
 # | --- | --- |
-# | collect | one pane's output stream to that pane's records; a change syncs |
+# | collect | one pane's output stream to that pane's records; a change refreshes |
 # | sync | collectors on pipe-less panes, stale state pruned, clients emitted |
 # | Record | `id\|state\|kind\|progress\|app\|title\|msg`, one per line, per pane |
 set -eu
@@ -12,9 +12,20 @@ self=$0
 mode=${1:-}
 tmux_socket=${2:-${TMUX:-}}
 tmux_socket=${tmux_socket%%,*}
-pane=${3:-}
+pane=
+notify=1
+memo_label=
+memo_title=
 [ -n "$mode" ] || exit 1
 [ -n "$tmux_socket" ] || exit 1
+# | mode | third argument |
+# | --- | --- |
+# | collect | the pane |
+# | sync | the notification choice (1 or 0) |
+case $mode in
+collect) pane=${3:-} ;;
+sync) notify=${3:-1} ;;
+esac
 
 state_dir=${XDG_STATE_HOME:-$HOME/.local/state}/workstation/tmux-status/$(printf '%s' "$tmux_socket" | tr '/.' '__')
 mkdir -p "$state_dir"
@@ -245,10 +256,18 @@ inherited_app() {
 	done
 }
 
-# the focused pane's most urgent record as one root report in $wanted, or none
+# the focused pane's most urgent record as one root report in $wanted, or
+# none; the chosen record's fields stay in w_*
 desired() {
 	file=$(records_file "$1")
 	wanted=none
+	w_state=
+	w_kind=
+	w_id=
+	w_app=
+	w_title=
+	w_msg=
+	w_progress=
 	[ -f "$file" ] || return 0
 	best=9
 	best_line=
@@ -268,36 +287,81 @@ desired() {
 	done <"$file"
 	[ -n "$best_line" ] || return 0
 	rest=$best_line
-	b_id=${rest%%|*}
+	w_id=${rest%%|*}
 	rest=${rest#*|}
-	b_state=${rest%%|*}
+	w_state=${rest%%|*}
 	rest=${rest#*|}
-	b_kind=${rest%%|*}
+	w_kind=${rest%%|*}
 	rest=${rest#*|}
-	b_progress=${rest%%|*}
+	w_progress=${rest%%|*}
 	rest=${rest#*|}
-	b_app=${rest%%|*}
+	w_app=${rest%%|*}
 	rest=${rest#*|}
-	b_title=${rest%%|*}
-	b_msg=${rest#*|}
-	if [ -z "$b_app" ]; then
-		inherited_app "$file" "$b_id"
-		b_app=$inherited
+	w_title=${rest%%|*}
+	w_msg=${rest#*|}
+	if [ -z "$w_app" ]; then
+		inherited_app "$file" "$w_id"
+		w_app=$inherited
 	fi
-	body="state=$b_state"
-	[ -z "$b_kind" ] || body="$body:kind=$b_kind"
-	[ -z "$b_progress" ] || body="$body:progress=$b_progress"
-	[ -z "$b_app" ] || body="$body:app=$b_app"
-	[ -z "$b_title" ] || body="$body:title=$b_title"
-	[ -z "$b_msg" ] || body="$body:msg=$b_msg"
+	body="state=$w_state"
+	[ -z "$w_kind" ] || body="$body:kind=$w_kind"
+	[ -z "$w_progress" ] || body="$body:progress=$w_progress"
+	[ -z "$w_app" ] || body="$body:app=$w_app"
+	[ -z "$w_title" ] || body="$body:title=$w_title"
+	[ -z "$w_msg" ] || body="$body:msg=$w_msg"
 	wanted=$body
 }
 
-# one client's terminal: the focused pane's record, or a clear; the client's
-# creation time rides the token, so a new attachment is always emitted
+# the pane's session, window index and window name, from the pane cache
+pane_info() {
+	p_session=
+	p_index=
+	p_window=
+	[ -f "$state_dir/panes" ] || return 0
+	while read -r q_id q_session q_index q_window; do
+		[ "$q_id" = "$1" ] || continue
+		p_session=$q_session
+		p_index=$q_index
+		p_window=$q_window
+		return 0
+	done <"$state_dir/panes"
+	return 0
+}
+
+# one client's terminal: the focused pane's record, or a clear, and the tab's
+# progress indicator; the client's creation time rides the token, so a new
+# attachment is always emitted
 emit_client() {
 	desired "$2"
-	token="$3|$2|$wanted"
+	pane_info "$2"
+	title=$w_title
+	if [ -z "$title" ] && [ -n "$p_session" ]; then
+		label="$p_session:$p_index"
+		[ -z "$p_window" ] || label="$label $p_window"
+		# one encoded label per collector run, not per emit
+		if [ "$memo_label" != "$label" ]; then
+			memo_label=$label
+			memo_title=$(printf '%s' "$label" | cut -c1-64 | base64 | tr -d '\n')
+		fi
+		title=$memo_title
+	fi
+	if [ "$wanted" = none ]; then
+		body=state=clear
+	else
+		body=$wanted
+		[ -z "$title" ] || body="$body:title=$title"
+	fi
+	case $w_state in
+	working)
+		if [ -n "$w_progress" ]; then
+			progress="1;$w_progress"
+		else
+			progress=3
+		fi
+		;;
+	*) progress=0 ;;
+	esac
+	token="$3|$2|$body|$progress"
 	sanitized=$(sanitize "$1")
 	cfile=$state_dir/client-$sanitized
 	last=
@@ -305,13 +369,73 @@ emit_client() {
 		read -r last <"$cfile" || true
 	fi
 	[ "$token" != "$last" ] || return 0
-	if [ "$wanted" = none ]; then
-		printf '\033]7501;state=clear\033\134' >"$1" 2>/dev/null || return 0
-	else
-		printf '\033]7501;%s\033\134' "$wanted" >"$1" 2>/dev/null || return 0
-	fi
+	printf '\033]7501;%s\033\134' "$body" >"$1" 2>/dev/null || return 0
+	printf '\033]9;4;%s\033\134' "$progress" >"$1" 2>/dev/null || true
 	printf '%s\n' "$token" >"$state_dir/tmp-client-$sanitized.$$" 2>/dev/null || return 0
 	mv -f "$state_dir/tmp-client-$sanitized.$$" "$cfile" 2>/dev/null || true
+}
+
+# a base64 msg as one line of plain text, in $decoded
+decode_msg() {
+	decoded=
+	if ! decoded=$(printf '%s' "$1" | base64 -d 2>/dev/null); then
+		if ! decoded=$(printf '%s=' "$1" | base64 -d 2>/dev/null); then
+			if ! decoded=$(printf '%s==' "$1" | base64 -d 2>/dev/null); then
+				decoded=
+			fi
+		fi
+	fi
+	decoded=$(printf '%s' "$decoded" | tr -d '\000-\037\177' | tr '\n' ' ' | cut -c1-120)
+}
+
+# a record change in this pane that no focused client shows: one notification
+# per transition, on the terminals of the pane's session; the sync writes the
+# machine's choice into the state dir, so a collector reads it per event
+notify_pane() {
+	desired "$pane"
+	case $w_state in
+	blocked | error | done) ;;
+	*)
+		rm -f "$state_dir/notified-${pane#%}" 2>/dev/null || true
+		return 0
+		;;
+	esac
+	notify_flag=1
+	if [ -f "$state_dir/notify" ]; then
+		read -r notify_flag <"$state_dir/notify" || notify_flag=1
+	fi
+	[ "$notify_flag" = 1 ] || return 0
+	token="$w_state|$w_kind|$w_id|$w_msg"
+	nfile=$state_dir/notified-${pane#%}
+	if [ -f "$nfile" ]; then
+		read -r last <"$nfile" || true
+		[ "$token" != "$last" ] || return 0
+	fi
+	pane_info "$pane"
+	[ -n "$p_session" ] || return 0
+	text="${w_app:-tmux}: $w_state"
+	[ -z "$w_kind" ] || text="$text ($w_kind)"
+	if [ -n "$w_msg" ]; then
+		decode_msg "$w_msg"
+		[ -z "$decoded" ] || text="$text - $decoded"
+	fi
+	text="$text [$p_session:$p_index]"
+	while read -r c_tty c_pane c_control c_created c_flags c_session; do
+		[ -n "$c_tty" ] || continue
+		[ "$c_control" != 1 ] || continue
+		[ "$c_session" = "$p_session" ] || continue
+		[ -w "$c_tty" ] || continue
+		case ",$c_flags," in
+		*,focused,*)
+			if [ "$c_pane" = "$pane" ]; then
+				continue
+			fi
+			;;
+		esac
+		printf '\033]9;%s\033\134' "$text" >"$c_tty" 2>/dev/null || true
+	done <"$state_dir/clients"
+	printf '%s\n' "$token" >"$nfile.tmp.$$" 2>/dev/null || return 0
+	mv -f "$nfile.tmp.$$" "$nfile" 2>/dev/null || true
 }
 
 prune_state() {
@@ -340,40 +464,47 @@ sync_state() {
 	server_pid=$(tmux_cmd display-message -p '#{pid}' 2>/dev/null) || return 0
 	# a new server reuses pane ids: its records start empty
 	if [ -f "$state_dir/server" ] && [ "$(cat "$state_dir/server" 2>/dev/null || true)" != "$server_pid" ]; then
-		rm -f "$state_dir"/pane-* "$state_dir"/client-* "$state_dir"/tmp-* "$state_dir/clients" 2>/dev/null || true
+		rm -f "$state_dir"/pane-* "$state_dir"/client-* "$state_dir"/tmp-* "$state_dir"/notified-* \
+			"$state_dir/clients" "$state_dir/panes" "$state_dir/notify" 2>/dev/null || true
 	fi
 	printf '%s' "$server_pid" >"$state_dir/server" 2>/dev/null || true
-	clients=$(tmux_cmd list-clients -F '#{client_tty} #{pane_id} #{client_control_mode} #{client_created}' 2>/dev/null) || return 0
-	panes=$(tmux_cmd list-panes -a -F '#{pane_id} #{pane_pipe}' 2>/dev/null) || return 0
+	clients=$(tmux_cmd list-clients -F '#{client_tty} #{pane_id} #{client_control_mode} #{client_created} #{client_flags} #{session_name}' 2>/dev/null) || return 0
+	pipes=$(tmux_cmd list-panes -a -F '#{pane_id} #{pane_pipe}' 2>/dev/null) || return 0
+	panes=$(tmux_cmd list-panes -a -F '#{pane_id} #{session_name} #{window_index} #{window_name}' 2>/dev/null) || return 0
 	printf '%s\n' "$clients" >"$state_dir/tmp-clients.$$" 2>/dev/null || true
 	mv -f "$state_dir/tmp-clients.$$" "$state_dir/clients" 2>/dev/null || true
-	prune_state "$panes" "$clients"
-	printf '%s\n' "$panes" | while read -r pane_id pipe; do
+	printf '%s\n' "$panes" >"$state_dir/tmp-panes.$$" 2>/dev/null || true
+	mv -f "$state_dir/tmp-panes.$$" "$state_dir/panes" 2>/dev/null || true
+	printf '%s\n' "$notify" >"$state_dir/tmp-notify.$$" 2>/dev/null || true
+	mv -f "$state_dir/tmp-notify.$$" "$state_dir/notify" 2>/dev/null || true
+	prune_state "$pipes" "$clients"
+	printf '%s\n' "$pipes" | while read -r pane_id pipe; do
 		[ "$pipe" = 0 ] || continue
 		tmux_cmd pipe-pane -O -t "$pane_id" "'$self' collect '$tmux_socket' '$pane_id'" >/dev/null 2>&1 || true
 	done
-	printf '%s\n' "$clients" | while read -r tty pane_id control created; do
-		[ -n "$tty" ] || continue
-		[ "$control" != 1 ] || continue
-		[ -w "$tty" ] || continue
-		emit_client "$tty" "$pane_id" "$created"
+	printf '%s\n' "$clients" | while read -r c_tty c_pane c_control c_created c_flags c_session; do
+		[ -n "$c_tty" ] || continue
+		[ "$c_control" != 1 ] || continue
+		[ -w "$c_tty" ] || continue
+		emit_client "$c_tty" "$c_pane" "$c_created"
 	done
 }
 
 # a record change in this pane: the clients focused on it are re-emitted from
 # the cached client list, with no tmux call; a missing cache runs the full sync
 refresh_pane() {
-	if [ ! -f "$state_dir/clients" ]; then
+	if [ ! -f "$state_dir/clients" ] || [ ! -f "$state_dir/panes" ]; then
 		sync_state
 		return 0
 	fi
-	while read -r tty pane_id control created; do
-		[ "$pane_id" = "$pane" ] || continue
-		[ -n "$tty" ] || continue
-		[ "$control" != 1 ] || continue
-		[ -w "$tty" ] || continue
-		emit_client "$tty" "$pane_id" "$created"
+	while read -r c_tty c_pane c_control c_created c_flags c_session; do
+		[ "$c_pane" = "$pane" ] || continue
+		[ -n "$c_tty" ] || continue
+		[ "$c_control" != 1 ] || continue
+		[ -w "$c_tty" ] || continue
+		emit_client "$c_tty" "$c_pane" "$c_created"
 	done <"$state_dir/clients"
+	notify_pane
 }
 
 collect() {

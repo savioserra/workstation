@@ -78,7 +78,10 @@
       };
       # every pane and client event re-syncs: collectors on pipe-less panes,
       # stale state pruned, each client's terminal written
-      statusSync = "run-shell '${status}/bin/workstation-tmux-status sync'";
+      statusSync =
+        "run-shell '${status}/bin/workstation-tmux-status sync #{socket_path} "
+        + (if config.workstation.terminal.tmux.notify then "1" else "0")
+        + "'";
       statusHooks = [
         "after-new-window"
         "after-split-window"
@@ -89,9 +92,13 @@
         "after-select-window"
         "session-window-changed"
         "window-pane-changed"
+        "window-renamed"
+        "session-renamed"
         "client-session-changed"
         "client-attached"
         "client-detached"
+        "client-focus-in"
+        "client-focus-out"
         "pane-exited"
         "pane-died"
         "after-kill-pane"
@@ -101,6 +108,13 @@
     ws.capability [ "terminal" "tmux" ] {
       description = "the tmux multiplexer with the tmux2k status bar";
       default = true;
+      options = {
+        notify = lib.mkOption {
+          type = lib.types.bool;
+          default = true;
+          description = "The bridge posts a terminal notification when a pane's record turns blocked, error or done and no focused client shows that pane.";
+        };
+      };
       config = lib.mkMerge [
         {
           home.packages = [ pkgs.tmux ];
