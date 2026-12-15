@@ -495,6 +495,77 @@ sync_state() {
 		[ -w "$c_tty" ] || continue
 		emit_client "$c_tty" "$c_pane" "$c_created" 1
 	done
+	printf '%s\n' "$pipes" | while read -r pane_id pipe; do
+		publish_decoration "$pane_id"
+	done
+}
+
+# the pane's top border while a program reports: session title, model, tool and
+# the color-coded status, published as the pane's @workstation-agent option;
+# the border format shows it instead of the default decoration. The title and
+# model come from the pane's own terminal title (`topic · model · cwd`), the
+# tool from the record's app, the status from the record's state
+publish_decoration() {
+	desired "$1"
+	dfile=$state_dir/deco-${1#%}
+	if [ "$wanted" = none ]; then
+		if [ -f "$dfile" ]; then
+			tmux_cmd set-option -p -u -t "$1" @workstation-agent >/dev/null 2>&1 || true
+			rm -f "$dfile" 2>/dev/null || true
+		fi
+		return 0
+	fi
+	key="$w_state|$w_kind|$w_app"
+	if [ -f "$dfile" ]; then
+		read -r last <"$dfile" || true
+		[ "$key" != "$last" ] || return 0
+	fi
+	p_title=$(tmux_cmd display-message -p -t "$1" '#{pane_title}' 2>/dev/null) || return 0
+	p_meta=$(tmux_cmd display-message -p -t "$1" '#{session_name} #{pane_current_command}' 2>/dev/null) || return 0
+	p_sess=${p_meta%% *}
+	p_cmd=${p_meta#* }
+	topic=$p_title
+	model=
+	case $p_title in
+	*" · "*)
+		topic=${p_title%%" · "*}
+		rest=${p_title#*" · "}
+		case $rest in
+		*" · "*) model=${rest%%" · "*} ;;
+		*) model=$rest ;;
+		esac
+		;;
+	esac
+	# a leading status glyph is the program's own; the status is the bridge's
+	case $topic in
+	*" "*)
+		first=${topic%% *}
+		case $first in
+		*[!A-Za-z0-9_./~+-]*) topic=${topic#* } ;;
+		esac
+		;;
+	esac
+	if [ -z "$topic" ] || [ "$topic" = "$p_sess" ]; then
+		topic=$p_sess
+	fi
+	tool=${w_app:-$p_cmd}
+	[ -n "$tool" ] || tool=$p_cmd
+	case $w_state in
+	working) colour=colour214 ;;
+	blocked) colour=colour39 ;;
+	done) colour=colour78 ;;
+	error) colour=colour203 ;;
+	*) colour=colour245 ;;
+	esac
+	# a literal # in the text would read as a tmux style
+	topic=$(printf '%s' "$topic" | sed 's/#/##/g')
+	model=$(printf '%s' "$model" | sed 's/#/##/g')
+	tool=$(printf '%s' "$tool" | sed 's/#/##/g')
+	line="$topic"
+	[ -z "$model" ] || line="$line -- $model"
+	line="$line -- $tool -- #[fg=$colour]$w_state#[default]"
+	tmux_cmd set-option -p -t "$1" @workstation-agent "$line" >/dev/null 2>&1 || true
+	printf '%s\n' "$key" >"$dfile" 2>/dev/null || true
 }
 
 # a record change in this pane: the clients focused on it are re-emitted from
@@ -512,6 +583,7 @@ refresh_pane() {
 		emit_client "$c_tty" "$c_pane" "$c_created"
 	done <"$state_dir/clients"
 	notify_pane
+	publish_decoration "$pane"
 }
 
 collect() {

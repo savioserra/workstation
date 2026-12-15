@@ -96,6 +96,7 @@
         "window-pane-changed"
         "window-renamed"
         "session-renamed"
+        "pane-title-changed"
         "client-session-changed"
         "client-detached"
         "client-focus-in"
