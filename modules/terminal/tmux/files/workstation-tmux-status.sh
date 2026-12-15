@@ -467,10 +467,12 @@ prune_state() {
 	done
 }
 
-# the pane's pipe is a collector this bridge attached: its command line carries
-# the collect invocation for this socket and pane
-pipe_is_ours() {
-	pgrep -f "workstation-tmux-status.*collect $tmux_socket $1" >/dev/null 2>&1
+# the pane's pipe is a collector of another generation of this bridge: a
+# collect invocation for this socket and pane that is not this script's
+pipe_is_stale() {
+	pgrep -f "workstation-tmux-status.*collect $tmux_socket $1" >/dev/null 2>&1 || return 1
+	pgrep -f "$self collect $tmux_socket $1" >/dev/null 2>&1 && return 1
+	return 0
 }
 
 sync_state() {
@@ -481,14 +483,6 @@ sync_state() {
 			"$state_dir/clients" "$state_dir/panes" "$state_dir/notify" 2>/dev/null || true
 	fi
 	printf '%s' "$server_pid" >"$state_dir/server" 2>/dev/null || true
-	# a new generation leaves the previous collectors on their panes: replace
-	# the ones this bridge attached, a pipe of the operator's stays
-	upgrade=0
-	if [ -f "$state_dir/collector" ]; then
-		read -r previous <"$state_dir/collector" || previous=
-		[ "$previous" = "$self" ] || upgrade=1
-	fi
-	printf '%s\n' "$self" >"$state_dir/collector" 2>/dev/null || true
 	clients=$(tmux_cmd list-clients -F '#{client_tty} #{pane_id} #{client_control_mode} #{client_created} #{client_flags} #{session_name}' 2>/dev/null) || return 0
 	pipes=$(tmux_cmd list-panes -a -F '#{pane_id} #{pane_pipe}' 2>/dev/null) || return 0
 	panes=$(tmux_cmd list-panes -a -F '#{pane_id} #{session_name} #{window_index} #{window_name}' 2>/dev/null) || return 0
@@ -499,13 +493,15 @@ sync_state() {
 	printf '%s\n' "$notify" >"$state_dir/tmp-notify.$$" 2>/dev/null || true
 	mv -f "$state_dir/tmp-notify.$$" "$state_dir/notify" 2>/dev/null || true
 	prune_state "$pipes" "$clients"
+	# a pane with no pipe gets a collector; a pane whose collector belongs to
+	# another generation of this bridge gets this one; a pipe of the operator's
+	# stays
 	printf '%s\n' "$pipes" | while read -r pane_id pipe; do
 		if [ "$pipe" = 0 ]; then
 			tmux_cmd pipe-pane -O -t "$pane_id" "'$self' collect '$tmux_socket' '$pane_id'" >/dev/null 2>&1 || true
 			continue
 		fi
-		[ "$upgrade" = 1 ] || continue
-		pipe_is_ours "$pane_id" || continue
+		pipe_is_stale "$pane_id" || continue
 		tmux_cmd pipe-pane -t "$pane_id" >/dev/null 2>&1 || true
 		tmux_cmd pipe-pane -O -t "$pane_id" "'$self' collect '$tmux_socket' '$pane_id'" >/dev/null 2>&1 || true
 	done
