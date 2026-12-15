@@ -330,7 +330,9 @@ pane_info() {
 
 # one client's terminal: the focused pane's record, or a clear, and the tab's
 # progress indicator; the client's creation time rides the token, so a new
-# attachment is always emitted
+# attachment is always emitted. A hook sync passes 1: a terminal drops working,
+# blocked and idle records at a prompt mark or when the program exits, so those
+# are re-sent; done and error stay the terminal's to mark seen
 emit_client() {
 	desired "$2"
 	pane_info "$2"
@@ -368,7 +370,12 @@ emit_client() {
 	if [ -f "$cfile" ]; then
 		read -r last <"$cfile" || true
 	fi
-	[ "$token" != "$last" ] || return 0
+	if [ "$token" = "$last" ]; then
+		case $w_state in
+		working | blocked | idle) [ "${4:-0}" = 1 ] || return 0 ;;
+		*) return 0 ;;
+		esac
+	fi
 	printf '\033]7501;%s\033\134' "$body" >"$1" 2>/dev/null || return 0
 	printf '\033]9;4;%s\033\134' "$progress" >"$1" 2>/dev/null || true
 	printf '%s\n' "$token" >"$state_dir/tmp-client-$sanitized.$$" 2>/dev/null || return 0
@@ -486,7 +493,7 @@ sync_state() {
 		[ -n "$c_tty" ] || continue
 		[ "$c_control" != 1 ] || continue
 		[ -w "$c_tty" ] || continue
-		emit_client "$c_tty" "$c_pane" "$c_created"
+		emit_client "$c_tty" "$c_pane" "$c_created" 1
 	done
 }
 

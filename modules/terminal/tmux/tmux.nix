@@ -78,10 +78,12 @@
       };
       # every pane and client event re-syncs: collectors on pipe-less panes,
       # stale state pruned, each client's terminal written
-      statusSync =
-        "run-shell '${status}/bin/workstation-tmux-status sync #{socket_path} "
-        + (if config.workstation.terminal.tmux.notify then "1" else "0")
-        + "'";
+      notifyFlag = if config.workstation.terminal.tmux.notify then "1" else "0";
+      statusSync = "run-shell '${status}/bin/workstation-tmux-status sync #{socket_path} ${notifyFlag}'";
+      # an attachment redraws the whole screen: the second sync lands after it
+      statusAttach =
+        "run-shell '${status}/bin/workstation-tmux-status sync #{socket_path} ${notifyFlag}; sleep 3; "
+        + "${status}/bin/workstation-tmux-status sync #{socket_path} ${notifyFlag}'";
       statusHooks = [
         "after-new-window"
         "after-split-window"
@@ -95,7 +97,6 @@
         "window-renamed"
         "session-renamed"
         "client-session-changed"
-        "client-attached"
         "client-detached"
         "client-focus-in"
         "client-focus-out"
@@ -130,7 +131,7 @@
             # managed config sources it
             ".config/tmux/workstation-status.conf".text =
               lib.concatStringsSep "\n" (map (hook: "set-hook -g ${hook} \"${statusSync}\"") statusHooks)
-              + "\n${statusSync}\n";
+              + "\nset-hook -g client-attached \"${statusAttach}\"\n${statusSync}\n";
           };
         }
         {
