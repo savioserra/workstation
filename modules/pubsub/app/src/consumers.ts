@@ -17,6 +17,8 @@ export const runExec = (consumer: Consumer, event: Envelope): Promise<void> =>
     const child = spawn(command, args, { stdio: ['pipe', 'inherit', 'inherit'] })
     child.on('error', () => resolve())
     child.on('close', () => resolve())
+    // a handler that exits without reading must not take the bus down
+    child.stdin.on('error', () => {})
     child.stdin.end(line(event))
   })
 
@@ -42,7 +44,6 @@ export class StreamConsumer {
     const stdin = this.child?.stdin
     if (stdin && stdin.writable) stdin.write(line(event))
   }
-
   stop(): void {
     this.stopped = true
     if (this.timer) clearTimeout(this.timer)
@@ -60,6 +61,8 @@ export class StreamConsumer {
     this.child = child
     const started = Date.now()
     child.on('error', () => {})
+    // a handler that stops reading must not take the bus down
+    child.stdin.on('error', () => {})
     child.on('close', () => {
       if (this.child !== child) return
       this.child = null
