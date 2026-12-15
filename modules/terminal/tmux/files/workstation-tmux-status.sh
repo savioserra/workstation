@@ -611,8 +611,8 @@ publish_decoration() {
 	model=$(printf '%s' "$model" | sed 's/#/##/g')
 	tool=$(printf '%s' "$tool" | sed 's/#/##/g')
 	line="$topic"
-	[ -z "$model" ] || line="$line -- $model"
-	line="$line -- $tool -- #[fg=$colour]$w_state#[default]"
+	[ -z "$model" ] || line="$line $model"
+	line="$line $tool #[fg=$colour]$w_state#[default]"
 	tmux_cmd set-option -p -t "$1" @workstation-agent "$line" >/dev/null 2>&1 || true
 	printf '%s\n' "$key" >"$dfile" 2>/dev/null || true
 }
