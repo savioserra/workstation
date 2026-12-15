@@ -311,7 +311,7 @@ writeShellScriptBin "workstation-e2e" ''
   bus_unit="${activationMinusGo}/home-files/.config/systemd/user/workstation-pubsub.service"
   [ -r "$bus_unit" ] \
     || fail "the pubsub bus" "$bus_unit is missing from the generation"
-  bus_exec=$(sed -n 's/^ExecStart=//p' "$bus_unit" | head -n 1)
+  bus_exec=$(${initTools}/bin/sed -n 's/^ExecStart=//p' "$bus_unit" | head -n 1)
   [ -n "$bus_exec" ] \
     || fail "the pubsub bus" "the unit carries no ExecStart"
   export XDG_RUNTIME_DIR="$home/.runtime"
