@@ -25,6 +25,8 @@ sanitize() { printf '%s' "$1" | tr '/.' '__'; }
 
 records_file() { printf '%s/pane-%s' "$state_dir" "${1#%}"; }
 
+# trim: $trimmed is $1 without leading and trailing spaces and tabs; the
+# collector reads one report per event, so this runs in the shell itself
 trim() {
 	trimmed=$1
 	while :; do
@@ -39,7 +41,6 @@ trim() {
 		*) break ;;
 		esac
 	done
-	printf '%s' "$trimmed"
 }
 
 # an id: up to 8 segments of up to 32 [A-Za-z0-9_.+-], 128 bytes in all
@@ -81,8 +82,12 @@ apply_report() {
 		*=*) ;;
 		*) continue ;;
 		esac
-		key=$(trim "${pair%%=*}")
-		value=$(trim "${pair#*=}")
+		key=${pair%%=*}
+		value=${pair#*=}
+		trim "$key"
+		key=$trimmed
+		trim "$value"
+		value=$trimmed
 		[ -n "$key" ] || continue
 		[ "${#key}" -le 16 ] || return 1
 		case $key in
@@ -154,6 +159,7 @@ write_records() {
 	tmp=$state_dir/tmp-pane-${pane#%}.$$
 	: >"$tmp"
 	written=0
+	lines=0
 	if [ -f "$file" ]; then
 		while IFS='|' read -r f_id f_state f_kind f_progress f_app f_title f_msg; do
 			if [ "$2" = clear ]; then
@@ -164,16 +170,19 @@ write_records() {
 			elif [ "$f_id" = "$1" ]; then
 				printf '%s|%s|%s|%s|%s|%s|%s\n' "$1" "$2" "$3" "$4" "$5" "$6" "$7" >>"$tmp"
 				written=1
+				lines=$((lines + 1))
 				continue
 			fi
 			printf '%s|%s|%s|%s|%s|%s|%s\n' "$f_id" "$f_state" "$f_kind" "$f_progress" "$f_app" "$f_title" "$f_msg" >>"$tmp"
+			lines=$((lines + 1))
 		done <"$file"
 	fi
 	if [ "$2" != clear ] && [ "$written" -eq 0 ]; then
 		printf '%s|%s|%s|%s|%s|%s|%s\n' "$1" "$2" "$3" "$4" "$5" "$6" "$7" >>"$tmp"
+		lines=$((lines + 1))
 	fi
 	# the record cap: the least recently written records make way
-	if [ "$(wc -l <"$tmp")" -gt 256 ]; then
+	if [ "$lines" -gt 256 ]; then
 		tail -n 256 "$tmp" >"$tmp.cap"
 		mv -f "$tmp.cap" "$file"
 	else
@@ -205,40 +214,42 @@ drop_transient() {
 	return 1
 }
 
+# the app of record $2 in the file $1, in $found_app
 record_app() {
+	found_app=
 	while IFS='|' read -r f_id f_state f_kind f_progress f_app f_title f_msg; do
 		if [ "$f_id" = "$2" ]; then
-			printf '%s' "$f_app"
+			found_app=$f_app
 			return 0
 		fi
 	done <"$1"
-	printf ''
+	return 0
 }
 
-# a record without app takes it from its nearest ancestor that has one
+# a record without app takes it from its nearest ancestor that has one, in
+# $inherited
 inherited_app() {
 	id=$2
+	inherited=
 	while :; do
 		case $id in
 		*/*) id=${id%/*} ;;
 		*) id= ;;
 		esac
-		app=$(record_app "$1" "$id")
-		if [ -n "$app" ]; then
-			printf '%s' "$app"
+		record_app "$1" "$id"
+		if [ -n "$found_app" ]; then
+			inherited=$found_app
 			return 0
 		fi
 		[ -n "$id" ] || return 0
 	done
 }
 
-# the focused pane's most urgent record as one root report, or none
+# the focused pane's most urgent record as one root report in $wanted, or none
 desired() {
 	file=$(records_file "$1")
-	if [ ! -f "$file" ]; then
-		printf '%s|none' "$1"
-		return 0
-	fi
+	wanted=none
+	[ -f "$file" ] || return 0
 	best=9
 	best_line=
 	while IFS='|' read -r f_id f_state f_kind f_progress f_app f_title f_msg; do
@@ -255,10 +266,7 @@ desired() {
 			best_line="$f_id|$f_state|$f_kind|$f_progress|$f_app|$f_title|$f_msg"
 		fi
 	done <"$file"
-	if [ -z "$best_line" ]; then
-		printf '%s|none' "$1"
-		return 0
-	fi
+	[ -n "$best_line" ] || return 0
 	rest=$best_line
 	b_id=${rest%%|*}
 	rest=${rest#*|}
@@ -273,7 +281,8 @@ desired() {
 	b_title=${rest%%|*}
 	b_msg=${rest#*|}
 	if [ -z "$b_app" ]; then
-		b_app=$(inherited_app "$file" "$b_id")
+		inherited_app "$file" "$b_id"
+		b_app=$inherited
 	fi
 	body="state=$b_state"
 	[ -z "$b_kind" ] || body="$body:kind=$b_kind"
@@ -281,24 +290,28 @@ desired() {
 	[ -z "$b_app" ] || body="$body:app=$b_app"
 	[ -z "$b_title" ] || body="$body:title=$b_title"
 	[ -z "$b_msg" ] || body="$body:msg=$b_msg"
-	printf '%s|%s' "$1" "$body"
+	wanted=$body
 }
 
 # one client's terminal: the focused pane's record, or a clear; the client's
 # creation time rides the token, so a new attachment is always emitted
 emit_client() {
-	token="$3|$(desired "$2")"
-	cfile=$state_dir/client-$(sanitize "$1")
-	last=$(cat "$cfile" 2>/dev/null || true)
+	desired "$2"
+	token="$3|$2|$wanted"
+	sanitized=$(sanitize "$1")
+	cfile=$state_dir/client-$sanitized
+	last=
+	if [ -f "$cfile" ]; then
+		read -r last <"$cfile" || true
+	fi
 	[ "$token" != "$last" ] || return 0
-	body=${token#*|*|}
-	if [ "$body" = none ]; then
+	if [ "$wanted" = none ]; then
 		printf '\033]7501;state=clear\033\134' >"$1" 2>/dev/null || return 0
 	else
-		printf '\033]7501;%s\033\134' "$body" >"$1" 2>/dev/null || return 0
+		printf '\033]7501;%s\033\134' "$wanted" >"$1" 2>/dev/null || return 0
 	fi
-	printf '%s' "$token" >"$state_dir/tmp-client-$(sanitize "$1").$$" 2>/dev/null || return 0
-	mv -f "$state_dir/tmp-client-$(sanitize "$1").$$" "$cfile" 2>/dev/null || true
+	printf '%s\n' "$token" >"$state_dir/tmp-client-$sanitized.$$" 2>/dev/null || return 0
+	mv -f "$state_dir/tmp-client-$sanitized.$$" "$cfile" 2>/dev/null || true
 }
 
 prune_state() {
@@ -327,11 +340,13 @@ sync_state() {
 	server_pid=$(tmux_cmd display-message -p '#{pid}' 2>/dev/null) || return 0
 	# a new server reuses pane ids: its records start empty
 	if [ -f "$state_dir/server" ] && [ "$(cat "$state_dir/server" 2>/dev/null || true)" != "$server_pid" ]; then
-		rm -f "$state_dir"/pane-* "$state_dir"/client-* "$state_dir"/tmp-* 2>/dev/null || true
+		rm -f "$state_dir"/pane-* "$state_dir"/client-* "$state_dir"/tmp-* "$state_dir/clients" 2>/dev/null || true
 	fi
 	printf '%s' "$server_pid" >"$state_dir/server" 2>/dev/null || true
 	clients=$(tmux_cmd list-clients -F '#{client_tty} #{pane_id} #{client_control_mode} #{client_created}' 2>/dev/null) || return 0
 	panes=$(tmux_cmd list-panes -a -F '#{pane_id} #{pane_pipe}' 2>/dev/null) || return 0
+	printf '%s\n' "$clients" >"$state_dir/tmp-clients.$$" 2>/dev/null || true
+	mv -f "$state_dir/tmp-clients.$$" "$state_dir/clients" 2>/dev/null || true
 	prune_state "$panes" "$clients"
 	printf '%s\n' "$panes" | while read -r pane_id pipe; do
 		[ "$pipe" = 0 ] || continue
@@ -345,18 +360,34 @@ sync_state() {
 	done
 }
 
+# a record change in this pane: the clients focused on it are re-emitted from
+# the cached client list, with no tmux call; a missing cache runs the full sync
+refresh_pane() {
+	if [ ! -f "$state_dir/clients" ]; then
+		sync_state
+		return 0
+	fi
+	while read -r tty pane_id control created; do
+		[ "$pane_id" = "$pane" ] || continue
+		[ -n "$tty" ] || continue
+		[ "$control" != 1 ] || continue
+		[ -w "$tty" ] || continue
+		emit_client "$tty" "$pane_id" "$created"
+	done <"$state_dir/clients"
+}
+
 collect() {
 	[ -n "$pane" ] || exit 1
 	gawk -f "$STATUS_AWK" | while read -r kind body; do
 		case $kind in
 		report)
 			if apply_report "$body"; then
-				sync_state
+				refresh_pane
 			fi
 			;;
 		prompt)
 			if drop_transient; then
-				sync_state
+				refresh_pane
 			fi
 			;;
 		esac

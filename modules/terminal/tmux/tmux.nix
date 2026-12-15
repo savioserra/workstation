@@ -95,6 +95,7 @@
         "pane-exited"
         "pane-died"
         "after-kill-pane"
+        "after-pipe-pane"
       ];
     in
     ws.capability [ "terminal" "tmux" ] {
