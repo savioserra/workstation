@@ -94,44 +94,49 @@
         };
       };
 
-      config = {
-        home.packages = [
-          pkg.app
-        ]
-        ++ lib.filter (program: program != null) (
-          map (publisher: publisher.program) (lib.attrValues cfg.publishers)
-        );
+      config = lib.mkMerge [
+        {
+          home.packages = [
+            pkg.app
+          ]
+          ++ lib.filter (program: program != null) (
+            map (publisher: publisher.program) (lib.attrValues cfg.publishers)
+          );
+        }
 
-        # the bus holds no user state: a switch restarts it so the running
-        # process is the generation's
-        workstation.routines.activate.pubsubRestart = ''
-          if ${pkgs.systemd}/bin/systemctl --user is-active --quiet workstation-pubsub.service 2>/dev/null; then
-            ${pkgs.systemd}/bin/systemctl --user restart workstation-pubsub.service >/dev/null 2>&1 || true
-          fi
-        '';
+        # the bus runs as a systemd user service: linux legs only
+        (lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
+          # the bus holds no user state: a switch restarts it so the running
+          # process is the generation's
+          workstation.routines.activate.pubsubRestart = ''
+            if ${pkgs.systemd}/bin/systemctl --user is-active --quiet workstation-pubsub.service 2>/dev/null; then
+              ${pkgs.systemd}/bin/systemctl --user restart workstation-pubsub.service >/dev/null 2>&1 || true
+            fi
+          '';
 
-        systemd.user.services.workstation-pubsub = {
-          Unit.Description = "the workstation pubsub bus";
-          Service = {
-            ExecStart = lib.concatStringsSep " " [
-              "${pkg.app}/bin/workstation-pubsub"
-              "run"
-              "--manifest"
-              manifest
-              "--socket"
-              "%t/workstation/pubsub.sock"
-              "--state"
-              "%S/workstation/pubsub"
-              "--history-days"
-              (toString cfg.historyDays)
-              "--memory"
-              (toString cfg.memoryEvents)
-            ];
-            Restart = "always";
-            RestartSec = 1;
+          systemd.user.services.workstation-pubsub = {
+            Unit.Description = "the workstation pubsub bus";
+            Service = {
+              ExecStart = lib.concatStringsSep " " [
+                "${pkg.app}/bin/workstation-pubsub"
+                "run"
+                "--manifest"
+                manifest
+                "--socket"
+                "%t/workstation/pubsub.sock"
+                "--state"
+                "%S/workstation/pubsub"
+                "--history-days"
+                (toString cfg.historyDays)
+                "--memory"
+                (toString cfg.memoryEvents)
+              ];
+              Restart = "always";
+              RestartSec = 1;
+            };
+            Install.WantedBy = [ "default.target" ];
           };
-          Install.WantedBy = [ "default.target" ];
-        };
-      };
+        })
+      ];
     };
 }
