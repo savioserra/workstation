@@ -467,6 +467,12 @@ prune_state() {
 	done
 }
 
+# the pane's pipe is a collector this bridge attached: its command line carries
+# the collect invocation for this socket and pane
+pipe_is_ours() {
+	pgrep -f "workstation-tmux-status.*collect $tmux_socket $1" >/dev/null 2>&1
+}
+
 sync_state() {
 	server_pid=$(tmux_cmd display-message -p '#{pid}' 2>/dev/null) || return 0
 	# a new server reuses pane ids: its records start empty
@@ -475,6 +481,14 @@ sync_state() {
 			"$state_dir/clients" "$state_dir/panes" "$state_dir/notify" 2>/dev/null || true
 	fi
 	printf '%s' "$server_pid" >"$state_dir/server" 2>/dev/null || true
+	# a new generation leaves the previous collectors on their panes: replace
+	# the ones this bridge attached, a pipe of the operator's stays
+	upgrade=0
+	if [ -f "$state_dir/collector" ]; then
+		read -r previous <"$state_dir/collector" || previous=
+		[ "$previous" = "$self" ] || upgrade=1
+	fi
+	printf '%s\n' "$self" >"$state_dir/collector" 2>/dev/null || true
 	clients=$(tmux_cmd list-clients -F '#{client_tty} #{pane_id} #{client_control_mode} #{client_created} #{client_flags} #{session_name}' 2>/dev/null) || return 0
 	pipes=$(tmux_cmd list-panes -a -F '#{pane_id} #{pane_pipe}' 2>/dev/null) || return 0
 	panes=$(tmux_cmd list-panes -a -F '#{pane_id} #{session_name} #{window_index} #{window_name}' 2>/dev/null) || return 0
@@ -486,7 +500,13 @@ sync_state() {
 	mv -f "$state_dir/tmp-notify.$$" "$state_dir/notify" 2>/dev/null || true
 	prune_state "$pipes" "$clients"
 	printf '%s\n' "$pipes" | while read -r pane_id pipe; do
-		[ "$pipe" = 0 ] || continue
+		if [ "$pipe" = 0 ]; then
+			tmux_cmd pipe-pane -O -t "$pane_id" "'$self' collect '$tmux_socket' '$pane_id'" >/dev/null 2>&1 || true
+			continue
+		fi
+		[ "$upgrade" = 1 ] || continue
+		pipe_is_ours "$pane_id" || continue
+		tmux_cmd pipe-pane -t "$pane_id" >/dev/null 2>&1 || true
 		tmux_cmd pipe-pane -O -t "$pane_id" "'$self' collect '$tmux_socket' '$pane_id'" >/dev/null 2>&1 || true
 	done
 	printf '%s\n' "$clients" | while read -r c_tty c_pane c_control c_created c_flags c_session; do

@@ -72,6 +72,7 @@
           pkgs.gawk
           pkgs.coreutils
           pkgs.gnugrep
+          pkgs.procps
         ];
         prelude = "STATUS_AWK=${./files/tmux-status.awk}\n";
         file = ./files/workstation-tmux-status.sh;
