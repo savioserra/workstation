@@ -7,10 +7,12 @@
 # | terminal-mosh.nix | mosh and the session-vars mosh-server wrapper |
 # | terminal-btop.nix | btop and its theme consumer |
 # | terminal-colors.nix | the terminal's own colors: the pick's background and foreground as OSC sequences |
+# | ghostty/ghostty.nix | the Ghostty app: nixpkgs' build and the XDG default terminal on linux, the pinned signed bundle in the home's Applications on macOS |
 # | tmux/tmux.nix | the tmux multiplexer, the tmux2k status bar, the theme consumer, the pane border's prompt context |
 { wsLib, ... }:
 {
   imports = [
+    ./ghostty/ghostty.nix
     ./terminal-btop.nix
     ./terminal-colors.nix
     ./terminal-mosh.nix
