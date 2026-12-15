@@ -10,6 +10,7 @@
     ./foundation/foundation.nix
     ./languages/languages.nix
     ./network/network.nix
+    ./pubsub/pubsub.nix
     ./secrets/secrets.nix
     ./terminal/terminal.nix
     ./theme/theme.nix

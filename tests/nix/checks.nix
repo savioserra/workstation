@@ -52,6 +52,18 @@ in
     inherit self;
   };
 
+  # the pubsub app: its typecheck and its tests, built by the check itself
+  pubsub =
+    let
+      pkg = import ../../modules/pubsub/package.nix { inherit pkgs; };
+    in
+    pkgs.runCommand "workstation-check-pubsub" { } ''
+      mkdir -p "$out"
+      ln -s ${pkg.app} "$out/app"
+      ln -s ${pkg.typecheck} "$out/typecheck"
+      ln -s ${pkg.tests} "$out/tests"
+    '';
+
   switch-driver =
     let
       # the outgoing routine tree both gate drivers carry: each routine
