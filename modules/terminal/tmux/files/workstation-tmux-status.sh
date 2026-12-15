@@ -524,24 +524,57 @@ publish_decoration() {
 	p_meta=$(tmux_cmd display-message -p -t "$1" '#{session_name} #{pane_current_command}' 2>/dev/null) || return 0
 	p_sess=${p_meta%% *}
 	p_cmd=${p_meta#* }
-	topic=$p_title
+	# the terminal title the ui-tui writes: `<marker> <session name> · <model>
+	# · <cwd>`, name and cwd omitted when empty, a plain brand string when no
+	# model is known. The model is the segment before the cwd, or the last
+	# segment when there is none.
+	topic=
 	model=
+	rest=$p_title
+	has_marker=0
 	case $p_title in
-	*" · "*)
-		topic=${p_title%%" · "*}
-		rest=${p_title#*" · "}
-		case $rest in
-		*" · "*) model=${rest%%" · "*} ;;
-		*) model=$rest ;;
+	*" "*)
+		first=${p_title%% *}
+		case $first in
+		*[!A-Za-z0-9_./~+-]*)
+			rest=${p_title#* }
+			has_marker=1
+			;;
 		esac
 		;;
 	esac
-	# a leading status glyph is the program's own; the status is the bridge's
-	case $topic in
-	*" "*)
-		first=${topic%% *}
-		case $first in
-		*[!A-Za-z0-9_./~+-]*) topic=${topic#* } ;;
+	case $rest in
+	*" · "*)
+		seg_last=${rest##*" · "}
+		seg_head=${rest%*" · "*}
+		case $seg_last in
+		"~"* | "/"* | "."* | "…"* | */*)
+			# the last segment is the cwd: the model is the one before it
+			model=${seg_head##*" · "}
+			case $seg_head in
+			*" · "*) topic=${seg_head%%" · "*} ;;
+			*) topic= ;;
+			esac
+			;;
+		*)
+			model=$seg_last
+			case $seg_head in
+			*" · "*) topic=${seg_head%%" · "*} ;;
+			*) topic=$seg_head ;;
+			esac
+			;;
+		esac
+		;;
+	*)
+		# no separator: a marker plus one segment is the model alone; a bare
+		# word is the host or the brand, not a session title
+		case $has_marker in
+		1) model=$rest ;;
+		*)
+			case $rest in
+			*" "*) topic=$rest ;;
+			esac
+			;;
 		esac
 		;;
 	esac
