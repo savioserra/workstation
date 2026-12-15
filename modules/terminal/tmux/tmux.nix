@@ -63,6 +63,14 @@
           }
         fi
       '';
+      # user@host's host: the machine's canonical name; uname's short name
+      # without one
+      hostLabel =
+        let
+          host = config.workstation.machine.host;
+        in
+        if host != null && builtins.match "[A-Za-z0-9._-]+" host != null then host else "";
+
       # the program-status bridge: a pane's reports become the status the
       # outer terminal shows for the client focused on that pane
       status = ws.script {
@@ -74,7 +82,7 @@
           pkgs.gnugrep
           pkgs.procps
         ];
-        prelude = "STATUS_AWK=${./files/tmux-status.awk}\n";
+        prelude = "STATUS_AWK=${./files/tmux-status.awk}\nWORKSTATION_HOST=${hostLabel}\n";
         file = ./files/workstation-tmux-status.sh;
       };
       # every pane and client event re-syncs: collectors on pipe-less panes,

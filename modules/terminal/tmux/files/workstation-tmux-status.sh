@@ -32,6 +32,10 @@ mkdir -p "$state_dir"
 
 tmux_cmd() { command tmux -S "$tmux_socket" "$@"; }
 
+# the pane border's right side: user@host, the machine's canonical name
+host=${WORKSTATION_HOST:-$(uname -n | cut -d. -f1)}
+host_segment="[ $(id -un)@$host]"
+
 sanitize() { printf '%s' "$1" | tr '/.' '__'; }
 
 records_file() { printf '%s/pane-%s' "$state_dir" "${1#%}"; }
@@ -483,6 +487,7 @@ sync_state() {
 			"$state_dir/clients" "$state_dir/panes" "$state_dir/notify" 2>/dev/null || true
 	fi
 	printf '%s' "$server_pid" >"$state_dir/server" 2>/dev/null || true
+	tmux_cmd set-option -g @workstation-host "$host_segment" >/dev/null 2>&1 || true
 	clients=$(tmux_cmd list-clients -F '#{client_tty} #{pane_id} #{client_control_mode} #{client_created} #{client_flags} #{session_name}' 2>/dev/null) || return 0
 	pipes=$(tmux_cmd list-panes -a -F '#{pane_id} #{pane_pipe}' 2>/dev/null) || return 0
 	panes=$(tmux_cmd list-panes -a -F '#{pane_id} #{session_name} #{window_index} #{window_name}' 2>/dev/null) || return 0
@@ -537,9 +542,7 @@ publish_decoration() {
 		[ "$key" != "$last" ] || return 0
 	fi
 	p_title=$(tmux_cmd display-message -p -t "$1" '#{pane_title}' 2>/dev/null) || return 0
-	p_meta=$(tmux_cmd display-message -p -t "$1" '#{session_name} #{pane_current_command}' 2>/dev/null) || return 0
-	p_sess=${p_meta%% *}
-	p_cmd=${p_meta#* }
+	p_sess=$(tmux_cmd display-message -p -t "$1" '#{session_name}' 2>/dev/null) || return 0
 	# the terminal title the ui-tui writes: `<marker> <session name> · <model>
 	# · <cwd>`, name and cwd omitted when empty, a plain brand string when no
 	# model is known. The model is the segment before the cwd, or the last
@@ -597,8 +600,6 @@ publish_decoration() {
 	if [ -z "$topic" ] || [ "$topic" = "$p_sess" ]; then
 		topic=$p_sess
 	fi
-	tool=${w_app:-$p_cmd}
-	[ -n "$tool" ] || tool=$p_cmd
 	case $w_state in
 	working) colour=colour214 ;;
 	blocked) colour=colour39 ;;
@@ -609,10 +610,9 @@ publish_decoration() {
 	# a literal # in the text would read as a tmux style
 	topic=$(printf '%s' "$topic" | sed 's/#/##/g')
 	model=$(printf '%s' "$model" | sed 's/#/##/g')
-	tool=$(printf '%s' "$tool" | sed 's/#/##/g')
-	line="$topic"
-	[ -z "$model" ] || line="$line $model"
-	line="$line $tool #[fg=$colour]$w_state#[default]"
+	line="[#[fg=$colour]$w_state#[default]"
+	[ -z "$model" ] || line="$line@$model"
+	line="$line] --- $topic"
 	tmux_cmd set-option -p -t "$1" @workstation-agent "$line" >/dev/null 2>&1 || true
 	printf '%s\n' "$key" >"$dfile" 2>/dev/null || true
 }
