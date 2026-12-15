@@ -37,7 +37,7 @@ host=${WORKSTATION_HOST:-$(uname -n | cut -d. -f1)}
 host_segment="[ $(id -un)@$host]"
 # between the agent's status group and the session title: the pane border's
 # own line glyph
-border_gap="────────────────────"
+border_gap="────"
 
 sanitize() { printf '%s' "$1" | tr '/.' '__'; }
 
@@ -612,7 +612,7 @@ publish_decoration() {
 	esac
 	# a literal # in the text would read as a tmux style
 	topic=$(printf '%s' "$topic" | sed 's/#/##/g')
-	model=$(printf '%s' "$model" | sed 's/#/##/g')
+	model=$(printf '%s' "$model" | sed 's/#/##/g' | tr '[:upper:]' '[:lower:]')
 	line="[#[fg=$colour]$w_state#[default]"
 	[ -z "$model" ] || line="$line@$model"
 	line="$line]$border_gap$topic"
