@@ -307,7 +307,7 @@ writeShellScriptBin "workstation-e2e" ''
   pass "selection verbs live (a writable checkout copy: selected, add, dedup, refusals)"
 
   step "the pubsub bus (the generation's unit, started by hand: no systemd in the lane)"
-  bus_unit="$activationMinusGo/home-files/.config/systemd/user/workstation-pubsub.service"
+  bus_unit="${activationMinusGo}/home-files/.config/systemd/user/workstation-pubsub.service"
   [ -r "$bus_unit" ] \
     || fail "the pubsub bus" "$bus_unit is missing from the generation"
   bus_exec=$(sed -n 's/^ExecStart=//p' "$bus_unit" | head -n 1)
