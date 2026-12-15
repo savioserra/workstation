@@ -42,14 +42,12 @@
           THEMES=${home}/.local/share/workstation/themes
           STATE=${home}/.local/state/workstation/theme
           DEFAULT=${cfg.default}
-          publish_changed() { :; }
-          ${lib.optionalString config.workstation.pubsub.enable ''
-            PUBSUB=${config.workstation.pubsub.program}/bin/workstation-pubsub
-            publish_changed() {
-              name=$(picked) || return 0
-              "$PUBSUB" publish theme.changed "{\"name\":\"$name\"}" --source theme || true
-            }
-          ''}
+          PUBSUB=${lib.optionalString config.workstation.pubsub.enable "${config.workstation.pubsub.program}/bin/workstation-pubsub"}
+          publish_changed() {
+            name=$(picked) || return 0
+            [ -n "$PUBSUB" ] || return 0
+            "$PUBSUB" publish theme.changed "{\"name\":\"$name\"}" --source theme || true
+          }
         '';
         file = ./files/workstation-theme.sh;
       };
