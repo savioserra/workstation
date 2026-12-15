@@ -31,8 +31,12 @@
       # a pick repaints the terminal at once
       themeReload = pkgs.writeShellApplication {
         name = "workstation-terminal-colors-theme";
+        runtimeInputs = [ pkgs.jq ];
         text = ''
-          read -r envelope || true
+          read -r envelope || exit 0
+          THEME=$(printf '%s' "$envelope" | jq -r '.data.name // empty')
+          [ -n "$THEME" ] || exit 0
+          export THEME
           ${program}/bin/workstation-terminal-colors || true
         '';
       };

@@ -91,8 +91,12 @@
       # unknown
       themeReload = pkgs.writeShellApplication {
         name = "workstation-tmux-theme-reload";
+        runtimeInputs = [ pkgs.jq ];
         text = ''
-          read -r envelope || true
+          read -r envelope || exit 0
+          THEME=$(printf '%s' "$envelope" | jq -r '.data.name // empty')
+          [ -n "$THEME" ] || exit 0
+          export THEME
           if ${pkgs.tmux}/bin/tmux has-session </dev/null 2>/dev/null; then
             ${pkgs.tmux}/bin/tmux source-file "$HOME/.tmux.conf" </dev/null 2>/dev/null || true
           fi

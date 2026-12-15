@@ -23,9 +23,15 @@
 
       themeReload = pkgs.writeShellApplication {
         name = "workstation-hermes-theme-reload";
-        runtimeInputs = [ pkgs.gnugrep ];
+        runtimeInputs = [
+          pkgs.gnugrep
+          pkgs.jq
+        ];
         text = ''
-          read -r envelope || true
+          read -r envelope || exit 0
+          THEME=$(printf '%s' "$envelope" | jq -r '.data.name // empty')
+          [ -n "$THEME" ] || exit 0
+          export THEME
           cfg="''${HERMES_HOME:-$HOME/.hermes}/config.yaml"
           if ! grep -qE '^[[:space:]]*skin:[[:space:]]*workstation[[:space:]]*(#.*)?$' "$cfg" 2>/dev/null; then
             ${launcher} config set display.skin workstation </dev/null >/dev/null 2>&1 || true
