@@ -315,11 +315,10 @@ writeShellScriptBin "workstation-e2e" ''
   [ -n "$bus_exec" ] \
     || fail "the pubsub bus" "the unit carries no ExecStart"
   export XDG_RUNTIME_DIR="$home/.runtime"
-  export XDG_STATE_HOME="$home/.state"
-  mkdir -p "$XDG_RUNTIME_DIR/workstation" "$XDG_STATE_HOME" "$home/.cache"
+  mkdir -p "$XDG_RUNTIME_DIR/workstation" "$home/.state" "$home/.cache"
   bus_cmd=''${bus_exec//%t/$XDG_RUNTIME_DIR}
-  bus_cmd=''${bus_cmd//%S/$XDG_STATE_HOME}
-  bash -c "$bus_cmd" >"$home/.cache/e2e-bus.log" 2>&1 &
+  bus_cmd=''${bus_cmd//%S/$home/.state}
+  XDG_STATE_HOME="$home/.state" bash -c "$bus_cmd" >"$home/.cache/e2e-bus.log" 2>&1 &
   bus_pid=$!
   for _ in $(seq 1 100); do
     [ -S "$XDG_RUNTIME_DIR/workstation/pubsub.sock" ] && break
