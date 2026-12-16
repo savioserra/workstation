@@ -1,91 +1,113 @@
 #!/usr/bin/env node
-// The bus's two verbs: `run` (the unit) and `publish` (one event, no reply).
+// The bus's verbs: `run` (the unit), `publish` (one event, no reply) and the
+// watch consumer `run --watch` starts.
 import { randomUUID } from 'node:crypto'
 import { connect } from 'node:net'
 import { join } from 'node:path'
+import { Command } from 'commander'
 
 import { Bus } from './bus.js'
-import { ENVELOPE_VERSION } from './types.js'
+import { ENVELOPE_VERSION, type Consumer } from './types.js'
+import { watchStream } from './watch.js'
 
-const USAGE = `workstation-pubsub run [--socket <path>] [--state <dir>] [--manifest <path>] [--history-days <n>] [--memory <n>]
-workstation-pubsub publish <type> [json] [--key <key>] [--source <name>] [--socket <path>]`
-
-type Args = { positional: string[]; flags: Map<string, string> }
-
-const parseArgs = (argv: string[]): Args => {
-  const positional: string[] = []
-  const flags = new Map<string, string>()
-  for (let index = 0; index < argv.length; index += 1) {
-    const arg = argv[index]!
-    if (!arg.startsWith('--')) {
-      positional.push(arg)
-      continue
-    }
-    const value = argv[index + 1]
-    if (value !== undefined && !value.startsWith('--')) {
-      flags.set(arg, value)
-      index += 1
-    } else {
-      flags.set(arg, '')
-    }
-  }
-
-  return { positional, flags }
-}
-
-const { positional, flags } = parseArgs(process.argv.slice(2))
 const runtimeDir = process.env.XDG_RUNTIME_DIR ?? `/run/user/${process.pid}`
 const stateHome = process.env.XDG_STATE_HOME ?? join(process.env.HOME ?? '/', '.local', 'state')
-const socket = flags.get('--socket') ?? process.env.WORKSTATION_PUBSUB_SOCKET ?? join(runtimeDir, 'workstation', 'pubsub.sock')
-const command = positional[0]
 
-if (command === 'publish') {
-  const type = positional[1]
-  if (type === undefined) {
-    console.error(USAGE)
-    process.exit(2)
-  }
-  let data: unknown = null
-  const raw = positional[2]
-  if (raw !== undefined) {
-    try {
-      data = JSON.parse(raw)
-    } catch {
-      console.error('workstation-pubsub: the payload is not JSON')
-      process.exit(2)
+const socketPath = (option: string | undefined): string =>
+  option ?? process.env.WORKSTATION_PUBSUB_SOCKET ?? join(runtimeDir, 'workstation', 'pubsub.sock')
+
+const program = new Command()
+program.name('workstation-pubsub').description('the workstation pubsub bus')
+
+program
+  .command('run')
+  .description('the bus: the publishers socket, the retained topics, the consumers')
+  .option('--socket <path>', 'the publishers socket')
+  .option('--state <dir>', 'the state directory')
+  .option('--manifest <path>', 'the consumers manifest')
+  .option('--history-days <n>', 'the persisted history window, in days')
+  .option('--memory <n>', 'the in-memory history tail')
+  .option('--watch', 'run a consumer subscribed to every event and print each as it arrives')
+  .action(
+    (options: {
+      socket?: string
+      state?: string
+      manifest?: string
+      historyDays?: string
+      memory?: string
+      watch?: boolean
+    }) => {
+      // the watch consumer is this program reading envelopes on stdin
+      const extra: Consumer[] =
+        options.watch === true
+          ? [
+              {
+                name: 'watch',
+                events: ['*'],
+                kind: 'stream',
+                command: [process.execPath, process.argv[1] ?? '', 'watch-stream']
+              }
+            ]
+          : []
+      const bus = new Bus({
+        socket: socketPath(options.socket),
+        stateDir: options.state ?? process.env.WORKSTATION_PUBSUB_STATE ?? join(stateHome, 'workstation', 'pubsub'),
+        manifest: options.manifest ?? process.env.WORKSTATION_PUBSUB_MANIFEST ?? '',
+        historyDays: Number(options.historyDays ?? process.env.WORKSTATION_PUBSUB_HISTORY_DAYS ?? '1'),
+        memoryLimit: Number(options.memory ?? process.env.WORKSTATION_PUBSUB_MEMORY ?? '512'),
+        extraConsumers: extra
+      })
+      bus.start()
+      const stop = (): void => {
+        bus.stop()
+        process.exit(0)
+      }
+      process.on('SIGTERM', stop)
+      process.on('SIGINT', stop)
     }
-  }
-  const event = {
-    v: ENVELOPE_VERSION,
-    type,
-    key: flags.get('--key') ?? type,
-    source: flags.get('--source') ?? process.env.WORKSTATION_PUBSUB_SOURCE ?? 'cli',
-    ts: Date.now(),
-    id: randomUUID(),
-    data
-  }
-  // the socket write is the whole contract: no reply, no retry
-  const client = connect(socket, () => client.end(`${JSON.stringify(event)}\n`))
-  client.on('error', (error: Error) => {
-    console.error(`workstation-pubsub: ${socket}: ${error.message}`)
-    process.exit(1)
+  )
+
+program
+  .command('publish')
+  .description('one event to the socket, no reply')
+  .argument('<type>', 'the event type')
+  .argument('[json]', 'the payload')
+  .option('--key <key>', 'the entity the event is about')
+  .option('--source <name>', 'the publisher')
+  .option('--socket <path>', 'the publishers socket')
+  .action((type: string, json: string | undefined, options: { key?: string; source?: string; socket?: string }) => {
+    let data: unknown = null
+    if (json !== undefined) {
+      try {
+        data = JSON.parse(json)
+      } catch {
+        console.error('workstation-pubsub: the payload is not JSON')
+        process.exit(2)
+      }
+    }
+    const event = {
+      v: ENVELOPE_VERSION,
+      type,
+      key: options.key ?? type,
+      source: options.source ?? process.env.WORKSTATION_PUBSUB_SOURCE ?? 'cli',
+      ts: Date.now(),
+      id: randomUUID(),
+      data
+    }
+    const socket = socketPath(options.socket)
+    // the socket write is the whole contract: no reply, no retry
+    const client = connect(socket, () => client.end(`${JSON.stringify(event)}\n`))
+    client.on('error', (error: Error) => {
+      console.error(`workstation-pubsub: ${socket}: ${error.message}`)
+      process.exit(1)
+    })
   })
-} else if (command === 'run') {
-  const bus = new Bus({
-    socket,
-    stateDir: flags.get('--state') ?? process.env.WORKSTATION_PUBSUB_STATE ?? join(stateHome, 'workstation', 'pubsub'),
-    manifest: flags.get('--manifest') ?? process.env.WORKSTATION_PUBSUB_MANIFEST ?? '',
-    historyDays: Number(flags.get('--history-days') ?? process.env.WORKSTATION_PUBSUB_HISTORY_DAYS ?? '1'),
-    memoryLimit: Number(flags.get('--memory') ?? process.env.WORKSTATION_PUBSUB_MEMORY ?? '512')
+
+program
+  .command('watch-stream', { hidden: true })
+  .description('the watch consumer: NDJSON envelopes on stdin, one line each on stdout')
+  .action(() => {
+    watchStream(process.stdin, process.stdout)
   })
-  bus.start()
-  const stop = (): void => {
-    bus.stop()
-    process.exit(0)
-  }
-  process.on('SIGTERM', stop)
-  process.on('SIGINT', stop)
-} else {
-  console.error(USAGE)
-  process.exit(2)
-}
+
+program.parse()

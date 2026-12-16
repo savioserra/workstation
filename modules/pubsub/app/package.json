@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "commander": "^15.1.0",
     "rxjs": "7.8.2",
     "xstate": "5.33.5"
   },

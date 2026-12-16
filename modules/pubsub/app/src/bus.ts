@@ -20,6 +20,8 @@ export type BusOptions = {
   manifest: string
   historyDays: number
   memoryLimit: number
+  // consumers the caller adds to the manifest's, `run --watch` among them
+  extraConsumers?: Consumer[]
 }
 
 const readManifest = (path: string): Consumer[] => {
@@ -128,7 +130,7 @@ export const busMachine = setup({
       historyDays: input.historyDays,
       memoryLimit: input.memoryLimit
     }),
-    consumers: readManifest(input.manifest),
+    consumers: [...readManifest(input.manifest), ...(input.extraConsumers ?? [])],
     events: new Subject<Envelope>(),
     consumersRefs: [],
     seen: new Set<string>()

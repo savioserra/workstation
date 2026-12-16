@@ -2,7 +2,7 @@
 # its tests.
 { pkgs }:
 let
-  npmDepsHash = "sha256-irfeN63lYS5NX2+/xgVy6gL+ISFduJKPpAyfiDW2Nbw=";
+  npmDepsHash = "sha256-Ba1/I2LtS1cRqmS3KPXYHc/e+JQhTHB1nUMqvwrpZbw=";
 
   # the sources with the lockfile's dependencies installed beside them
   workspace = pkgs.buildNpmPackage {
@@ -60,13 +60,12 @@ in
         ];
       }
       ''
-        esbuild ${workspace}/test/bus.test.ts \
-          --bundle --platform=node --format=esm --target=node24 \
-          --outfile=bus.test.mjs
-        esbuild ${workspace}/test/consumers.test.ts \
-          --bundle --platform=node --format=esm --target=node24 \
-          --outfile=consumers.test.mjs
-        node --test bus.test.mjs consumers.test.mjs
+        for test in bus consumers watch; do
+          esbuild ${workspace}/test/$test.test.ts \
+            --bundle --platform=node --format=esm --target=node24 \
+            --outfile=$test.test.mjs
+        done
+        node --test bus.test.mjs consumers.test.mjs watch.test.mjs
         touch $out
       '';
 }
