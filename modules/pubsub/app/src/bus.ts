@@ -3,10 +3,12 @@
 // the running state — and the fan-out is a stream.
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import type { Socket } from 'node:net'
 import { Subject, interval, map } from 'rxjs'
 import { assign, createActor, fromEventObservable, setup, type ActorRefFrom } from 'xstate'
 
 import { execConsumerMachine, streamConsumerMachine } from './consumers.js'
+import { matchesAny } from './match.js'
 import { listen } from './server.js'
 import { EventStore } from './store.js'
 import { ENVELOPE_VERSION, type Consumer, type Envelope, type Published } from './types.js'
@@ -20,8 +22,6 @@ export type BusOptions = {
   manifest: string
   historyDays: number
   memoryLimit: number
-  // consumers the caller adds to the manifest's, `run --watch` among them
-  extraConsumers?: Consumer[]
 }
 
 const readManifest = (path: string): Consumer[] => {
@@ -50,7 +50,14 @@ type BusEvent =
   | { type: 'start' }
   | { type: 'stop' }
   | { type: 'published'; published: Published }
+  | { type: 'subscribed'; socket: Socket; patterns: string[] }
   | { type: 'prune' }
+
+type Subscriber = { socket: Socket; patterns: string[] }
+
+const writeTo = (socket: Socket, event: Envelope): void => {
+  if (socket.writable) socket.write(`${JSON.stringify(event)}\n`)
+}
 
 type BusContext = {
   options: BusOptions
@@ -60,12 +67,20 @@ type BusContext = {
   events: Subject<Envelope>
   // one actor per consumer; the bus only ever tells them to stop
   consumersRefs: { send: (event: { type: 'stop' }) => void }[]
+  // the connections that subscribed to the stream, `watch` among them
+  subscribers: Subscriber[]
   seen: Set<string>
 }
 
 // the publishers' socket, and the prune clock, as event streams
 const socketLogic = fromEventObservable<BusEvent, { socket: string }>(({ input }) =>
-  listen(input.socket).pipe(map((published): BusEvent => ({ type: 'published', published })))
+  listen(input.socket).pipe(
+    map((incoming): BusEvent =>
+      incoming.kind === 'subscribe'
+        ? { type: 'subscribed', socket: incoming.socket, patterns: incoming.patterns }
+        : { type: 'published', published: incoming.published }
+    )
+  )
 )
 
 const pruneLogic = fromEventObservable<BusEvent, { ms: number }>(({ input }) =>
@@ -91,8 +106,16 @@ export const busMachine = setup({
     unwire: ({ context }) => {
       // a spawned actor is stopped through its own final state
       for (const ref of context.consumersRefs) ref.send({ type: 'stop' })
+      for (const subscriber of context.subscribers) subscriber.socket.destroy()
       context.events.complete()
     },
+    // a subscriber that attaches late still sees the current state
+    subscribed: assign(({ context, event }) => {
+      if (event.type !== 'subscribed') return {}
+      for (const kept of context.store.retained(event.patterns)) writeTo(event.socket, kept)
+
+      return { subscribers: [...context.subscribers, { socket: event.socket, patterns: event.patterns }] }
+    }),
     publish: ({ context, event }) => {
       if (event.type !== 'published') return
       const published = event.published
@@ -115,6 +138,9 @@ export const busMachine = setup({
       }
       context.store.append(envelope)
       context.events.next(envelope)
+      for (const subscriber of context.subscribers) {
+        if (matchesAny(subscriber.patterns, envelope.type)) writeTo(subscriber.socket, envelope)
+      }
     },
     prune: ({ context }) => {
       context.store.prune()
@@ -130,9 +156,10 @@ export const busMachine = setup({
       historyDays: input.historyDays,
       memoryLimit: input.memoryLimit
     }),
-    consumers: [...readManifest(input.manifest), ...(input.extraConsumers ?? [])],
+    consumers: readManifest(input.manifest),
     events: new Subject<Envelope>(),
     consumersRefs: [],
+    subscribers: [],
     seen: new Set<string>()
   }),
   states: {
@@ -147,7 +174,14 @@ export const busMachine = setup({
         { id: 'prune', src: 'prune', input: () => ({ ms: PRUNE_MS }) }
       ],
       on: {
-        published: { actions: 'publish' },
+        published: {
+          actions: [
+            'publish',
+            // a connection that went away leaves the list
+            assign({ subscribers: ({ context }) => context.subscribers.filter((entry) => entry.socket.writable) })
+          ]
+        },
+        subscribed: { actions: 'subscribed' },
         prune: { actions: 'prune' },
         stop: { target: 'stopped' }
       }

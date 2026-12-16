@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { Command } from 'commander'
 
 import { Bus } from './bus.js'
-import { ENVELOPE_VERSION, type Consumer } from './types.js'
+import { ENVELOPE_VERSION } from './types.js'
 import { watchStream } from './watch.js'
 
 const runtimeDir = process.env.XDG_RUNTIME_DIR ?? `/run/user/${process.pid}`
@@ -27,35 +27,13 @@ program
   .option('--manifest <path>', 'the consumers manifest')
   .option('--history-days <n>', 'the persisted history window, in days')
   .option('--memory <n>', 'the in-memory history tail')
-  .option('--watch', 'run a consumer subscribed to every event and print each as it arrives')
-  .action(
-    (options: {
-      socket?: string
-      state?: string
-      manifest?: string
-      historyDays?: string
-      memory?: string
-      watch?: boolean
-    }) => {
-      // the watch consumer is this program reading envelopes on stdin
-      const extra: Consumer[] =
-        options.watch === true
-          ? [
-              {
-                name: 'watch',
-                events: ['*'],
-                kind: 'stream',
-                command: [process.execPath, process.argv[1] ?? '', 'watch-stream']
-              }
-            ]
-          : []
+  .action((options: { socket?: string; state?: string; manifest?: string; historyDays?: string; memory?: string }) => {
       const bus = new Bus({
         socket: socketPath(options.socket),
         stateDir: options.state ?? process.env.WORKSTATION_PUBSUB_STATE ?? join(stateHome, 'workstation', 'pubsub'),
         manifest: options.manifest ?? process.env.WORKSTATION_PUBSUB_MANIFEST ?? '',
         historyDays: Number(options.historyDays ?? process.env.WORKSTATION_PUBSUB_HISTORY_DAYS ?? '1'),
-        memoryLimit: Number(options.memory ?? process.env.WORKSTATION_PUBSUB_MEMORY ?? '512'),
-        extraConsumers: extra
+        memoryLimit: Number(options.memory ?? process.env.WORKSTATION_PUBSUB_MEMORY ?? '512')
       })
       bus.start()
       const stop = (): void => {
@@ -64,8 +42,7 @@ program
       }
       process.on('SIGTERM', stop)
       process.on('SIGINT', stop)
-    }
-  )
+  })
 
 program
   .command('publish')
@@ -104,10 +81,26 @@ program
   })
 
 program
-  .command('watch-stream', { hidden: true })
-  .description('the watch consumer: NDJSON envelopes on stdin, one line each on stdout')
-  .action(() => {
-    watchStream(process.stdin, process.stdout)
+  .command('watch')
+  .description('attach to a running bus and print every event as it arrives')
+  .option('--socket <path>', 'the bus socket')
+  .option('--events <patterns>', 'comma-separated patterns; every event by default')
+  .action((options: { socket?: string; events?: string }) => {
+    const socket = socketPath(options.socket)
+    const patterns = (options.events ?? '*')
+      .split(',')
+      .map((pattern) => pattern.trim())
+      .filter((pattern) => pattern.length > 0)
+    // the connection subscribes once, then reads the envelopes the bus writes
+    const client = connect(socket, () => {
+      client.write(`${JSON.stringify({ subscribe: patterns })}\n`)
+      watchStream(client, process.stdout)
+    })
+    client.on('error', (error: Error) => {
+      console.error(`workstation-pubsub: ${socket}: ${error.message}`)
+      process.exit(1)
+    })
+    client.on('close', () => process.exit(0))
   })
 
 program.parse()

@@ -1,6 +1,7 @@
-// The publishers' socket: one NDJSON line per event, nothing read back.
-// One subscription, one server: subscribing opens the socket, unsubscribing
-// closes it.
+// The publishers' socket: one NDJSON line per event, nothing read back — and
+// a subscriber connection, which sends its patterns once and then reads the
+// matching envelopes. One subscription, one server: subscribing opens the
+// socket, unsubscribing closes it.
 import { existsSync, mkdirSync, unlinkSync } from 'node:fs'
 import { createServer, type Socket } from 'node:net'
 import { dirname } from 'node:path'
@@ -8,32 +9,59 @@ import { Observable } from 'rxjs'
 
 import type { Published } from './types.js'
 
-const parse = (line: string): Published | null => {
-  try {
-    const value = JSON.parse(line) as Partial<Published>
-    if (typeof value.type !== 'string' || value.type.length === 0) return null
+export type Incoming =
+  | { kind: 'publish'; published: Published }
+  | { kind: 'subscribe'; socket: Socket; patterns: string[] }
 
-    return value as Published
-  } catch {
-    return null
-  }
+const parsePublished = (value: unknown): Published | null => {
+  if (typeof value !== 'object' || value === null) return null
+  const candidate = value as Partial<Published>
+  if (typeof candidate.type !== 'string' || candidate.type.length === 0) return null
+
+  return candidate as Published
 }
 
-export const listen = (path: string): Observable<Published> =>
-  new Observable<Published>((subscriber) => {
+const parseSubscribe = (value: unknown): string[] | null => {
+  if (typeof value !== 'object' || value === null) return null
+  const patterns = (value as { subscribe?: unknown }).subscribe
+  if (!Array.isArray(patterns)) return null
+  const list = patterns.filter((pattern): pattern is string => typeof pattern === 'string' && pattern.length > 0)
+
+  return list.length > 0 ? list : null
+}
+
+export const listen = (path: string): Observable<Incoming> =>
+  new Observable<Incoming>((subscriber) => {
     mkdirSync(dirname(path), { recursive: true })
     if (existsSync(path)) unlinkSync(path)
 
     const server = createServer((socket: Socket) => {
       let buffer = ''
+      let subscribed = false
       socket.setEncoding('utf8')
       socket.on('error', () => {})
       socket.on('data', (chunk: string) => {
         buffer += chunk
         for (let index = buffer.indexOf('\n'); index >= 0; index = buffer.indexOf('\n')) {
-          const published = parse(buffer.slice(0, index))
+          const line = buffer.slice(0, index)
           buffer = buffer.slice(index + 1)
-          if (published) subscriber.next(published)
+          let value: unknown
+          try {
+            value = JSON.parse(line)
+          } catch {
+            continue
+          }
+          // a connection subscribes once; every other line is an event
+          if (!subscribed) {
+            const patterns = parseSubscribe(value)
+            if (patterns !== null) {
+              subscribed = true
+              subscriber.next({ kind: 'subscribe', socket, patterns })
+              continue
+            }
+          }
+          const published = parsePublished(value)
+          if (published) subscriber.next({ kind: 'publish', published })
         }
       })
     })

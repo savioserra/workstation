@@ -43,6 +43,14 @@ const waitForCount = async (path: string, needle: string, count: number): Promis
   throw new Error(`${path} never carried ${count} lines of ${needle}`)
 }
 
+const until = async (check: () => boolean, what: string): Promise<void> => {
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    if (check()) return
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  }
+  throw new Error(`never: ${what}`)
+}
+
 const publish = (socket: string, payload: unknown): Promise<void> =>
   new Promise((resolve, reject) => {
     const client = connect(socket, () => client.end(`${JSON.stringify(payload)}\n`))
@@ -163,5 +171,36 @@ test('bus: a consumer that starts late is replayed the retained state', async ()
     await waitForCount(out, '"kept"', 2)
   } finally {
     second.stop()
+  }
+})
+
+test('bus: a subscriber connection reads the retained state and its patterns only', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'pubsub-sub-'))
+  const socket = join(dir, 'pubsub.sock')
+  const manifest = join(dir, 'consumers.json')
+  writeFileSync(manifest, '[]')
+
+  const bus = new Bus({ socket, stateDir: join(dir, 'state'), manifest, historyDays: 1, memoryLimit: 16 })
+  bus.start()
+  try {
+    await publish(socket, { type: 'agent.state', source: 'test', id: 'kept', data: { state: 'working' } })
+
+    const received: string[] = []
+    const client = connect(socket)
+    client.setEncoding('utf8')
+    client.on('data', (chunk: string) => {
+      received.push(chunk)
+    })
+    client.write(`${JSON.stringify({ subscribe: ['agent.*'] })}\n`)
+
+    await until(() => received.join('').includes('"kept"'), 'the retained state')
+    await publish(socket, { type: 'agent.state', source: 'test', id: 'live', data: { state: 'done' } })
+    await publish(socket, { type: 'theme.changed', source: 'test', id: 'other', data: null })
+    await until(() => received.join('').includes('"live"'), 'the live event')
+    await new Promise((resolve) => setTimeout(resolve, 150))
+    assert.equal(received.join('').includes('"other"'), false)
+    client.destroy()
+  } finally {
+    bus.stop()
   }
 })
