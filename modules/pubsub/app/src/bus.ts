@@ -1,10 +1,12 @@
-// The bus: publishers in, topics retained, consumers out.
+// The bus: publishers in, topics retained, consumers out. The lifecycle is a
+// machine — the socket, the prune clock and the consumers' actors belong to
+// the running state — and the fan-out is a stream.
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { Subject, Subscription, concatMap, filter, from, interval } from 'rxjs'
+import { Subject, interval, map } from 'rxjs'
+import { assign, createActor, fromEventObservable, setup, type ActorRefFrom } from 'xstate'
 
-import { StreamConsumer, runExec } from './consumers.js'
-import { matchesAny } from './match.js'
+import { execConsumerMachine, streamConsumerMachine } from './consumers.js'
 import { listen } from './server.js'
 import { EventStore } from './store.js'
 import { ENVELOPE_VERSION, type Consumer, type Envelope, type Published } from './types.js'
@@ -42,75 +44,133 @@ const readManifest = (path: string): Consumer[] => {
   })
 }
 
-export class Bus {
-  private readonly events = new Subject<Envelope>()
-  private readonly subscriptions = new Subscription()
-  private readonly streams: StreamConsumer[] = []
-  private readonly seen = new Set<string>()
-  private readonly store: EventStore
-  private readonly consumers: Consumer[]
-  private server: ReturnType<typeof listen> | null = null
+type BusEvent =
+  | { type: 'start' }
+  | { type: 'stop' }
+  | { type: 'published'; published: Published }
+  | { type: 'prune' }
 
-  constructor(private readonly options: BusOptions) {
-    this.store = new EventStore({
-      dir: options.stateDir,
-      historyDays: options.historyDays,
-      memoryLimit: options.memoryLimit
-    })
-    this.consumers = readManifest(options.manifest)
+type BusContext = {
+  options: BusOptions
+  store: EventStore
+  consumers: Consumer[]
+  // the fan-out: every consumer actor subscribes to this itself
+  events: Subject<Envelope>
+  // one actor per consumer; the bus only ever tells them to stop
+  consumersRefs: { send: (event: { type: 'stop' }) => void }[]
+  seen: Set<string>
+}
+
+// the publishers' socket, and the prune clock, as event streams
+const socketLogic = fromEventObservable<BusEvent, { socket: string }>(({ input }) =>
+  listen(input.socket).pipe(map((published): BusEvent => ({ type: 'published', published })))
+)
+
+const pruneLogic = fromEventObservable<BusEvent, { ms: number }>(({ input }) =>
+  interval(input.ms).pipe(map((): BusEvent => ({ type: 'prune' })))
+)
+
+export const busMachine = setup({
+  types: {
+    context: {} as BusContext,
+    input: {} as BusOptions,
+    events: {} as BusEvent
+  },
+  actors: { socket: socketLogic, prune: pruneLogic },
+  actions: {
+    // one actor per consumer; each takes the stream and its own patterns
+    wire: assign(({ context, spawn }) => ({
+      consumersRefs: context.consumers.map((consumer) =>
+        spawn(consumer.kind === 'stream' ? streamConsumerMachine : execConsumerMachine, {
+          input: { consumer, events: context.events, replay: () => context.store.retained(consumer.events) }
+        })
+      )
+    })),
+    unwire: ({ context }) => {
+      // a spawned actor is stopped through its own final state
+      for (const ref of context.consumersRefs) ref.send({ type: 'stop' })
+      context.events.complete()
+    },
+    publish: ({ context, event }) => {
+      if (event.type !== 'published') return
+      const published = event.published
+      const id = published.id ?? randomUUID()
+      if (context.seen.has(id)) return
+      context.seen.add(id)
+      if (context.seen.size > SEEN_LIMIT) {
+        const oldest = context.seen.values().next().value
+        if (oldest !== undefined) context.seen.delete(oldest)
+      }
+
+      const envelope: Envelope = {
+        v: ENVELOPE_VERSION,
+        type: published.type,
+        key: published.key ?? published.type,
+        source: published.source ?? 'unknown',
+        ts: published.ts ?? Date.now(),
+        id,
+        data: published.data ?? null
+      }
+      context.store.append(envelope)
+      context.events.next(envelope)
+    },
+    prune: ({ context }) => {
+      context.store.prune()
+    }
+  }
+}).createMachine({
+  id: 'bus',
+  initial: 'stopped',
+  context: ({ input }) => ({
+    options: input,
+    store: new EventStore({
+      dir: input.stateDir,
+      historyDays: input.historyDays,
+      memoryLimit: input.memoryLimit
+    }),
+    consumers: readManifest(input.manifest),
+    events: new Subject<Envelope>(),
+    consumersRefs: [],
+    seen: new Set<string>()
+  }),
+  states: {
+    stopped: {
+      on: { start: { target: 'running' } }
+    },
+    running: {
+      entry: 'wire',
+      exit: 'unwire',
+      invoke: [
+        { id: 'socket', src: 'socket', input: ({ context }) => ({ socket: context.options.socket }) },
+        { id: 'prune', src: 'prune', input: () => ({ ms: PRUNE_MS }) }
+      ],
+      on: {
+        published: { actions: 'publish' },
+        prune: { actions: 'prune' },
+        stop: { target: 'stopped' }
+      }
+    }
+  }
+})
+
+// the unit's handle: start, publish, stop
+export class Bus {
+  private readonly actor: ActorRefFrom<typeof busMachine>
+
+  constructor(options: BusOptions) {
+    this.actor = createActor(busMachine, { input: options })
+    this.actor.start()
   }
 
   start(): void {
-    this.server = listen(this.options.socket, (published) => this.publish(published))
-
-    for (const consumer of this.consumers) {
-      const wanted = filter<Envelope>((event) => matchesAny(consumer.events, event.type))
-      if (consumer.kind === 'stream') {
-        const stream = new StreamConsumer(consumer, () => this.store.retained(consumer.events))
-        this.streams.push(stream)
-        stream.start()
-        this.subscriptions.add(this.events.pipe(wanted).subscribe((event) => stream.send(event)))
-        continue
-      }
-      // one event at a time per consumer, in publication order
-      this.subscriptions.add(
-        this.events.pipe(wanted, concatMap((event) => from(runExec(consumer, event)))).subscribe()
-      )
-      // a consumer that starts late still sees the current state
-      for (const event of this.store.retained(consumer.events)) {
-        this.subscriptions.add(from(runExec(consumer, event)).subscribe())
-      }
-    }
-
-    this.subscriptions.add(interval(PRUNE_MS).subscribe(() => this.store.prune()))
+    this.actor.send({ type: 'start' })
   }
 
   publish(published: Published): void {
-    const id = published.id ?? randomUUID()
-    if (this.seen.has(id)) return
-    this.seen.add(id)
-    if (this.seen.size > SEEN_LIMIT) {
-      const oldest = this.seen.values().next().value
-      if (oldest !== undefined) this.seen.delete(oldest)
-    }
-
-    const event: Envelope = {
-      v: ENVELOPE_VERSION,
-      type: published.type,
-      key: published.key ?? published.type,
-      source: published.source ?? 'unknown',
-      ts: published.ts ?? Date.now(),
-      id,
-      data: published.data ?? null
-    }
-    this.store.append(event)
-    this.events.next(event)
+    this.actor.send({ type: 'published', published })
   }
 
   stop(): void {
-    this.subscriptions.unsubscribe()
-    for (const stream of this.streams) stream.stop()
-    this.server?.close()
-    this.events.complete()
+    this.actor.send({ type: 'stop' })
   }
 }
