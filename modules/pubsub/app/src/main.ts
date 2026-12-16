@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// The bus's verbs: `run` (the unit), `publish` (one event, no reply) and the
-// watch consumer `run --watch` starts.
+// The bus's verbs: `run` (the unit), `publish` (one event, no reply), `watch`
+// (attach and print), and the consumer wrappers `exec` and `stream`.
 import { randomUUID } from 'node:crypto'
 import { connect } from 'node:net'
 import { join } from 'node:path'
@@ -8,6 +8,7 @@ import { Command } from 'commander'
 
 import { Bus } from './bus.js'
 import { ENVELOPE_VERSION } from './types.js'
+import { runExec, runStream } from './subscribe.js'
 import { watchStream } from './watch.js'
 
 const runtimeDir = process.env.XDG_RUNTIME_DIR ?? `/run/user/${process.pid}`
@@ -24,14 +25,12 @@ program
   .description('the bus: the publishers socket, the retained topics, the consumers')
   .option('--socket <path>', 'the publishers socket')
   .option('--state <dir>', 'the state directory')
-  .option('--manifest <path>', 'the consumers manifest')
   .option('--history-days <n>', 'the persisted history window, in days')
   .option('--memory <n>', 'the in-memory history tail')
-  .action((options: { socket?: string; state?: string; manifest?: string; historyDays?: string; memory?: string }) => {
+  .action((options: { socket?: string; state?: string; historyDays?: string; memory?: string }) => {
       const bus = new Bus({
         socket: socketPath(options.socket),
         stateDir: options.state ?? process.env.WORKSTATION_PUBSUB_STATE ?? join(stateHome, 'workstation', 'pubsub'),
-        manifest: options.manifest ?? process.env.WORKSTATION_PUBSUB_MANIFEST ?? '',
         historyDays: Number(options.historyDays ?? process.env.WORKSTATION_PUBSUB_HISTORY_DAYS ?? '1'),
         memoryLimit: Number(options.memory ?? process.env.WORKSTATION_PUBSUB_MEMORY ?? '512')
       })
@@ -101,6 +100,34 @@ program
       process.exit(1)
     })
     client.on('close', () => process.exit(0))
+  })
+
+const patterns = (option: string | undefined): string[] =>
+  (option ?? '*')
+    .split(',')
+    .map((pattern) => pattern.trim())
+    .filter((pattern) => pattern.length > 0)
+
+const command = (argv: string[]): string[] => argv.filter((argument) => argument !== '--')
+
+program
+  .command('exec')
+  .description('subscribe and run one process per event, in publication order')
+  .option('--socket <path>', 'the bus socket')
+  .option('--events <patterns>', 'comma-separated patterns; every event by default')
+  .argument('[command...]', 'the handler, after --')
+  .action((argv: string[], options: { socket?: string; events?: string }) => {
+    runExec({ socket: socketPath(options.socket), patterns: patterns(options.events), command: command(argv) })
+  })
+
+program
+  .command('stream')
+  .description('subscribe and pipe every envelope to one long-lived process')
+  .option('--socket <path>', 'the bus socket')
+  .option('--events <patterns>', 'comma-separated patterns; every event by default')
+  .argument('[command...]', 'the handler, after --')
+  .action((argv: string[], options: { socket?: string; events?: string }) => {
+    runStream({ socket: socketPath(options.socket), patterns: patterns(options.events), command: command(argv) })
   })
 
 program.parse()

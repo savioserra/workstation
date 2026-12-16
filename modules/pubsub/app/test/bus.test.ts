@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync } from 'node:fs'
 import { connect } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -21,28 +21,6 @@ const event = (overrides: Partial<Envelope> = {}): Envelope => ({
   ...overrides
 })
 
-const waitFor = async (path: string, needle: string): Promise<string> => {
-  for (let attempt = 0; attempt < 100; attempt += 1) {
-    const body = readFileSync(path, 'utf8')
-    if (body.includes(needle)) return body
-    await new Promise((resolve) => setTimeout(resolve, 20))
-  }
-  throw new Error(`${path} never carried ${needle}`)
-}
-
-const countLines = (path: string, needle: string): number =>
-  readFileSync(path, 'utf8')
-    .split('\n')
-    .filter((line) => line.includes(needle)).length
-
-const waitForCount = async (path: string, needle: string, count: number): Promise<void> => {
-  for (let attempt = 0; attempt < 100; attempt += 1) {
-    if (countLines(path, needle) >= count) return
-    await new Promise((resolve) => setTimeout(resolve, 20))
-  }
-  throw new Error(`${path} never carried ${count} lines of ${needle}`)
-}
-
 const until = async (check: () => boolean, what: string): Promise<void> => {
   for (let attempt = 0; attempt < 100; attempt += 1) {
     if (check()) return
@@ -57,6 +35,22 @@ const publish = (socket: string, payload: unknown): Promise<void> =>
     client.on('close', () => resolve())
     client.on('error', reject)
   })
+
+// a subscriber connection: the lines the bus writes to it
+const subscriber = (socket: string, patterns: string[]): { lines: () => string; close: () => void } => {
+  const received: string[] = []
+  const client = connect(socket)
+  client.setEncoding('utf8')
+  client.on('data', (chunk: string) => {
+    received.push(chunk)
+  })
+  client.write(`${JSON.stringify({ subscribe: patterns })}\n`)
+
+  return { lines: () => received.join(''), close: () => client.destroy() }
+}
+
+const bus = (dir: string, socket: string): Bus =>
+  new Bus({ socket, stateDir: join(dir, 'state'), historyDays: 1, memoryLimit: 16 })
 
 test('patterns: exact, prefix and everything', () => {
   assert.equal(matches('agent.state', 'agent.state'), true)
@@ -112,95 +106,67 @@ test('store: prune drops what left the history window', () => {
   assert.equal(store.history().length, 1)
 })
 
-test('bus: an exec consumer, a stream consumer, wildcards and retained replay', async () => {
+test('bus: a subscriber reads its own patterns, a repeated id once', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'pubsub-bus-'))
   const socket = join(dir, 'pubsub.sock')
-  const execOut = join(dir, 'exec.ndjson')
-  const streamOut = join(dir, 'stream.ndjson')
-  writeFileSync(execOut, '')
-  writeFileSync(streamOut, '')
-  const manifest = join(dir, 'consumers.json')
-  writeFileSync(
-    manifest,
-    JSON.stringify([
-      { name: 'exec', events: ['agent.*'], kind: 'exec', command: ['/bin/sh', '-c', `cat >> ${execOut}`] },
-      { name: 'stream', events: ['*'], kind: 'stream', command: ['/bin/sh', '-c', `cat >> ${streamOut}`] }
-    ])
-  )
-
-  const bus = new Bus({ socket, stateDir: join(dir, 'state'), manifest, historyDays: 1, memoryLimit: 16 })
-  bus.start()
+  const running = bus(dir, socket)
+  running.start()
   try {
+    const watcher = subscriber(socket, ['agent.*'])
+    await publish(socket, { type: 'agent.state', source: 'test', id: 'warm', data: null })
+    await until(() => watcher.lines().includes('"warm"'), 'the subscription')
+
     await publish(socket, { type: 'agent.state', source: 'test', id: 'first', data: { state: 'working' } })
     await publish(socket, { type: 'agent.state', source: 'test', id: 'first', data: { state: 'working' } })
     await publish(socket, { type: 'theme.changed', source: 'test', id: 'second', data: { name: 'dark' } })
+    await until(() => watcher.lines().includes('"first"'), 'the first event')
 
-    const streamBody = await waitFor(streamOut, '"second"')
-    assert.equal(streamBody.includes('"first"'), true)
-    assert.equal(streamBody.includes('"second"'), true)
-
-    await waitForCount(execOut, '"first"', 1)
-    // the repeated id is dropped once, and the pattern keeps the theme event out
-    assert.equal(countLines(execOut, '"first"'), 1)
-    assert.equal(readFileSync(execOut, 'utf8').includes('"second"'), false)
+    const body = watcher.lines()
+    assert.equal(body.split('"first"').length - 1, 1)
+    assert.equal(body.includes('"second"'), false)
+    watcher.close()
   } finally {
-    bus.stop()
+    running.stop()
   }
 })
 
-test('bus: a consumer that starts late is replayed the retained state', async () => {
+test('bus: a subscriber that attaches to a restarted bus is replayed the retained state', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'pubsub-replay-'))
   const socket = join(dir, 'pubsub.sock')
-  const out = join(dir, 'exec.ndjson')
-  writeFileSync(out, '')
-  const manifest = join(dir, 'consumers.json')
-  writeFileSync(
-    manifest,
-    JSON.stringify([{ name: 'exec', events: ['theme.changed'], kind: 'exec', command: ['/bin/sh', '-c', `cat >> ${out}`] }])
-  )
 
-  const first = new Bus({ socket, stateDir: join(dir, 'state'), manifest, historyDays: 1, memoryLimit: 16 })
+  const first = bus(dir, socket)
   first.start()
   await publish(socket, { type: 'theme.changed', source: 'test', id: 'kept', data: { name: 'light' } })
-  await waitFor(out, '"kept"')
   first.stop()
 
-  const second = new Bus({ socket, stateDir: join(dir, 'state'), manifest, historyDays: 1, memoryLimit: 16 })
+  const second = bus(dir, socket)
   second.start()
   try {
-    await waitForCount(out, '"kept"', 2)
+    const watcher = subscriber(socket, ['theme.changed'])
+    await until(() => watcher.lines().includes('"kept"'), 'the retained state')
+    watcher.close()
   } finally {
     second.stop()
   }
 })
 
-test('bus: a subscriber connection reads the retained state and its patterns only', async () => {
+test('bus: a subscriber reads the retained state on attach and only its patterns', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'pubsub-sub-'))
   const socket = join(dir, 'pubsub.sock')
-  const manifest = join(dir, 'consumers.json')
-  writeFileSync(manifest, '[]')
-
-  const bus = new Bus({ socket, stateDir: join(dir, 'state'), manifest, historyDays: 1, memoryLimit: 16 })
-  bus.start()
+  const running = bus(dir, socket)
+  running.start()
   try {
     await publish(socket, { type: 'agent.state', source: 'test', id: 'kept', data: { state: 'working' } })
 
-    const received: string[] = []
-    const client = connect(socket)
-    client.setEncoding('utf8')
-    client.on('data', (chunk: string) => {
-      received.push(chunk)
-    })
-    client.write(`${JSON.stringify({ subscribe: ['agent.*'] })}\n`)
-
-    await until(() => received.join('').includes('"kept"'), 'the retained state')
+    const watcher = subscriber(socket, ['agent.*'])
+    await until(() => watcher.lines().includes('"kept"'), 'the retained state')
     await publish(socket, { type: 'agent.state', source: 'test', id: 'live', data: { state: 'done' } })
     await publish(socket, { type: 'theme.changed', source: 'test', id: 'other', data: null })
-    await until(() => received.join('').includes('"live"'), 'the live event')
+    await until(() => watcher.lines().includes('"live"'), 'the live event')
     await new Promise((resolve) => setTimeout(resolve, 150))
-    assert.equal(received.join('').includes('"other"'), false)
-    client.destroy()
+    assert.equal(watcher.lines().includes('"other"'), false)
+    watcher.close()
   } finally {
-    bus.stop()
+    running.stop()
   }
 })

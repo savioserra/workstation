@@ -1,17 +1,15 @@
-// The bus: publishers in, topics retained, consumers out. The lifecycle is a
-// machine — the socket, the prune clock and the consumers' actors belong to
-// the running state — and the fan-out is a stream.
+// The bus: publishers in, topics retained, subscribers out. The lifecycle is
+// a machine; the fan-out is the socket — a consumer attaches and subscribes,
+// the bus never spawns one.
 import { randomUUID } from 'node:crypto'
-import { readFileSync } from 'node:fs'
 import type { Socket } from 'node:net'
-import { Subject, interval, map } from 'rxjs'
+import { interval, map } from 'rxjs'
 import { assign, createActor, fromEventObservable, setup, type ActorRefFrom } from 'xstate'
 
-import { execConsumerMachine, streamConsumerMachine } from './consumers.js'
 import { matchesAny } from './match.js'
 import { listen } from './server.js'
 import { EventStore } from './store.js'
-import { ENVELOPE_VERSION, type Consumer, type Envelope, type Published } from './types.js'
+import { ENVELOPE_VERSION, type Envelope, type Published } from './types.js'
 
 const PRUNE_MS = 15 * 60_000
 const SEEN_LIMIT = 512
@@ -19,31 +17,8 @@ const SEEN_LIMIT = 512
 export type BusOptions = {
   socket: string
   stateDir: string
-  manifest: string
   historyDays: number
   memoryLimit: number
-}
-
-const readManifest = (path: string): Consumer[] => {
-  if (path.length === 0) return []
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(readFileSync(path, 'utf8'))
-  } catch {
-    return []
-  }
-  if (!Array.isArray(parsed)) return []
-
-  return parsed.filter((entry): entry is Consumer => {
-    const candidate = entry as Partial<Consumer>
-
-    return (
-      typeof candidate.name === 'string' &&
-      Array.isArray(candidate.events) &&
-      (candidate.kind === 'exec' || candidate.kind === 'stream') &&
-      Array.isArray(candidate.command)
-    )
-  })
 }
 
 type BusEvent =
@@ -55,21 +30,15 @@ type BusEvent =
 
 type Subscriber = { socket: Socket; patterns: string[] }
 
-const writeTo = (socket: Socket, event: Envelope): void => {
-  if (socket.writable) socket.write(`${JSON.stringify(event)}\n`)
-}
-
 type BusContext = {
   options: BusOptions
   store: EventStore
-  consumers: Consumer[]
-  // the fan-out: every consumer actor subscribes to this itself
-  events: Subject<Envelope>
-  // one actor per consumer; the bus only ever tells them to stop
-  consumersRefs: { send: (event: { type: 'stop' }) => void }[]
-  // the connections that subscribed to the stream, `watch` among them
   subscribers: Subscriber[]
   seen: Set<string>
+}
+
+const writeTo = (socket: Socket, event: Envelope): void => {
+  if (socket.writable) socket.write(`${JSON.stringify(event)}\n`)
 }
 
 // the publishers' socket, and the prune clock, as event streams
@@ -95,20 +64,6 @@ export const busMachine = setup({
   },
   actors: { socket: socketLogic, prune: pruneLogic },
   actions: {
-    // one actor per consumer; each takes the stream and its own patterns
-    wire: assign(({ context, spawn }) => ({
-      consumersRefs: context.consumers.map((consumer) =>
-        spawn(consumer.kind === 'stream' ? streamConsumerMachine : execConsumerMachine, {
-          input: { consumer, events: context.events, replay: () => context.store.retained(consumer.events) }
-        })
-      )
-    })),
-    unwire: ({ context }) => {
-      // a spawned actor is stopped through its own final state
-      for (const ref of context.consumersRefs) ref.send({ type: 'stop' })
-      for (const subscriber of context.subscribers) subscriber.socket.destroy()
-      context.events.complete()
-    },
     // a subscriber that attaches late still sees the current state
     subscribed: assign(({ context, event }) => {
       if (event.type !== 'subscribed') return {}
@@ -137,13 +92,15 @@ export const busMachine = setup({
         data: published.data ?? null
       }
       context.store.append(envelope)
-      context.events.next(envelope)
       for (const subscriber of context.subscribers) {
         if (matchesAny(subscriber.patterns, envelope.type)) writeTo(subscriber.socket, envelope)
       }
     },
     prune: ({ context }) => {
       context.store.prune()
+    },
+    closeSubscribers: ({ context }) => {
+      for (const subscriber of context.subscribers) subscriber.socket.destroy()
     }
   }
 }).createMachine({
@@ -156,9 +113,6 @@ export const busMachine = setup({
       historyDays: input.historyDays,
       memoryLimit: input.memoryLimit
     }),
-    consumers: readManifest(input.manifest),
-    events: new Subject<Envelope>(),
-    consumersRefs: [],
     subscribers: [],
     seen: new Set<string>()
   }),
@@ -167,8 +121,7 @@ export const busMachine = setup({
       on: { start: { target: 'running' } }
     },
     running: {
-      entry: 'wire',
-      exit: 'unwire',
+      exit: 'closeSubscribers',
       invoke: [
         { id: 'socket', src: 'socket', input: ({ context }) => ({ socket: context.options.socket }) },
         { id: 'prune', src: 'prune', input: () => ({ ms: PRUNE_MS }) }
@@ -189,7 +142,7 @@ export const busMachine = setup({
   }
 })
 
-// the unit's handle: start, publish, stop
+// the unit's handle: start and stop
 export class Bus {
   private readonly actor: ActorRefFrom<typeof busMachine>
 
@@ -200,10 +153,6 @@ export class Bus {
 
   start(): void {
     this.actor.send({ type: 'start' })
-  }
-
-  publish(published: Published): void {
-    this.actor.send({ type: 'published', published })
   }
 
   stop(): void {

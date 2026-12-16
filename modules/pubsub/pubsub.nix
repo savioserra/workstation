@@ -2,9 +2,11 @@
 # subscribe from.
 # | Surface | Owns |
 # | --- | --- |
-# | `workstation-pubsub run` | the bus: the publishers' socket, the retained topics, the consumers |
+# | `workstation-pubsub run` | the bus: the publishers' socket, the retained topics, the subscriber fan-out |
 # | `workstation-pubsub publish` | one event to the socket, no reply |
-# | `workstation.pubsub.consumers` | the handlers the bus dispatches to, by name |
+# | `workstation-pubsub watch` | attach to a running bus and print every event |
+# | `workstation-pubsub exec` / `stream` | a consumer's subscription: one process per event, or one long-lived process |
+# | `workstation.pubsub.consumers` | the handlers that subscribe, by name; each is a unit of its own |
 # | `workstation.pubsub.publishers` | the domains' publishers, declared with the types they emit |
 { wsLib, ... }:
 {
@@ -20,15 +22,31 @@
       cfg = config.workstation.pubsub;
       pkg = import ./package.nix { inherit pkgs; };
 
-      # the handlers the bus reads at start
-      manifest = pkgs.writeText "workstation-pubsub-consumers.json" (
-        builtins.toJSON (
-          lib.mapAttrsToList (name: consumer: {
-            inherit name;
-            inherit (consumer) events kind command;
-          }) cfg.consumers
-        )
-      );
+      # a consumer is a unit of its own: it attaches to the bus and
+      # subscribes, so adding one never restarts the bus
+      consumerUnits = lib.mapAttrs' (name: consumer: {
+        name = "workstation-pubsub-${name}";
+        value = {
+          Unit.Description = "the pubsub consumer ${name}";
+          Service = {
+            ExecStart = lib.concatStringsSep " " (
+              [
+                "${pkg.app}/bin/workstation-pubsub"
+                (if consumer.kind == "stream" then "stream" else "exec")
+                "--socket"
+                "%t/workstation/pubsub.sock"
+                "--events"
+                (lib.concatStringsSep "," consumer.events)
+                "--"
+              ]
+              ++ consumer.command
+            );
+            Restart = "always";
+            RestartSec = 1;
+          };
+          Install.WantedBy = [ "default.target" ];
+        };
+      }) cfg.consumers;
     in
     ws.capability [ "pubsub" ] {
       description = "the workstation pubsub bus";
@@ -66,7 +84,7 @@
             }
           );
           default = { };
-          description = "The bus's consumers by name; contributors guard with whenOn \"pubsub\".";
+          description = "The handlers that subscribe, by name: each is a unit that attaches to the bus; contributors guard with whenOn \"pubsub\".";
         };
 
         publishers = lib.mkOption {
@@ -122,27 +140,27 @@
             fi
           '';
 
-          systemd.user.services.workstation-pubsub = {
-            Unit.Description = "the workstation pubsub bus";
-            Service = {
-              ExecStart = lib.concatStringsSep " " [
-                "${pkg.app}/bin/workstation-pubsub"
-                "run"
-                "--manifest"
-                manifest
-                "--socket"
-                "%t/workstation/pubsub.sock"
-                "--state"
-                "%S/workstation/pubsub"
-                "--history-days"
-                (toString cfg.historyDays)
-                "--memory"
-                (toString cfg.memoryEvents)
-              ];
-              Restart = "always";
-              RestartSec = 1;
+          systemd.user.services = consumerUnits // {
+            workstation-pubsub = {
+              Unit.Description = "the workstation pubsub bus";
+              Service = {
+                ExecStart = lib.concatStringsSep " " [
+                  "${pkg.app}/bin/workstation-pubsub"
+                  "run"
+                  "--socket"
+                  "%t/workstation/pubsub.sock"
+                  "--state"
+                  "%S/workstation/pubsub"
+                  "--history-days"
+                  (toString cfg.historyDays)
+                  "--memory"
+                  (toString cfg.memoryEvents)
+                ];
+                Restart = "always";
+                RestartSec = 1;
+              };
+              Install.WantedBy = [ "default.target" ];
             };
-            Install.WantedBy = [ "default.target" ];
           };
         })
       ];
