@@ -164,9 +164,12 @@
                   set -g menu-style 'fg=${ink},bg=${canvas}'
                   set -g menu-selected-style 'fg=${p.selected_fg},bg=${p.selected_bg}'
                   set -g menu-border-style 'fg=${p.chrome},bg=${canvas}'
-                  ${ansi}set -g @tmux2k-bg-main '${canvas}'
-                  set -g @tmux2k-bg-alt '${canvas}'
-                  set -g @tmux2k-dark-blue '${canvas}'
+                  # the bar's background is the theme's own: the base and
+                  # every segment's, so nothing in the bar stands out from
+                  # the background color
+                  ${ansi}set -g @tmux2k-bg-main '${p.bg}'
+                  set -g @tmux2k-bg-alt '${p.bg}'
+                  set -g @tmux2k-dark-blue '${p.bg}'
                   set -g @tmux2k-black '${p.bg}'
                   set -g @tmux2k-text '${p.bg}'
                   set -g @tmux2k-white '${p.inactive}'
@@ -188,9 +191,19 @@
                   set -g @tmux2k-pane-active-border '${p.accent}'
                   # the light/dark switch left of the session: a click flips the pick
                   set -g @tmux2k-left-plugins 'theme-switch session'
-                  set -g @tmux2k-theme-switch-colors 'purple text'
                   set -g @tmux2k-theme-switch-popup-type 'direct'
                   set -g @tmux2k-theme-switch-popup-cmd '${config.workstation.theme.program}/bin/workstation-theme toggle >/dev/null 2>&1'
+                  # a segment's colors are <background> <foreground>, by option
+                  # name: the background is the bar's, the accent moves to the
+                  # text, and the powerline arrows vanish into the bar
+                  set -g @tmux2k-theme-switch-colors 'bg_main purple'
+                  set -g @tmux2k-session-colors 'bg_main green'
+                  set -g @tmux2k-cpu-colors 'bg_main light_green'
+                  set -g @tmux2k-ram-colors 'bg_main yellow'
+                  set -g @tmux2k-time-colors 'bg_main light_blue'
+                  # the window list: the current window's body is <foreground>
+                  # on <background>, so the background name is the accent
+                  set -g @tmux2k-window-list-colors 'blue bg_main'
                 '';
             };
           };
