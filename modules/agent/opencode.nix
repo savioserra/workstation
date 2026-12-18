@@ -1,5 +1,5 @@
 # OpenCode: the nixpkgs package through home-manager's `programs.opencode`,
-# the authored workstation skill at `~/.config/opencode/skills/workstation`.
+# the repository skill at `~/.config/opencode/skills/workstation`.
 { wsLib, ... }:
 {
   flake.modules.homeManager.agent =
@@ -16,7 +16,7 @@
       config = ws.whenOn "agent" {
         programs.opencode = {
           enable = true;
-          skills.workstation = ./skills/workstation;
+          skills.workstation = ./opencode-skills/workstation;
         };
       };
     };
