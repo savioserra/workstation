@@ -136,16 +136,17 @@
 
 ## home-manager traps (exercised)
 
-- **HM's systemd module is inert for root.** Its config is `mkIf (cfg.enable
-  && config.home.username != "root")`: `systemd.user.services.<x>` evaluates
-  fine and NOTHING ships on a root home (no unit file, no sd-switch). A user
-  service that must run on any host is a plain
-  `xdg.configFile."systemd/user/<x>.service".text` plus its own activation
-  (`entryAfter [ "linkGeneration" ]`): `daemon-reload`, `enable`, restart
-  when the unit's `readlink -f` differs from a stamp in the state tree or
-  the unit is inactive, `loginctl enable-linger` when Linger=no, and on
-  removal stop + delete the `default.target.wants` link + the stamp. Defer
-  with the exact command when `systemctl --user show-environment` fails.
+- **User services: upstream `systemd.user.services`, every linux leg.** The
+  pinned home-manager's systemd module has no username guard: units ship
+  on root homes too (pubsub, the tmux adapter, the hindsight server), and
+  sd-switch (`startServices`, default true) starts, restarts and stops them
+  at activation — a removed unit is stopped by the switch itself, no
+  teardown routine. Prove a unit on the BUILT generation
+  (`ls <gen>/home-files/.config/systemd/user/`), never from an older
+  pitfall note; re-check `modules/systemd.nix` for a `username` guard after
+  a home-manager bump. A start that waits on an operator file:
+  `Unit.ConditionPathExists = "%E/<file>"` plus an activation entry after
+  `reloadSystemd` that names the missing file or starts the unit.
 - **The activation PATH carries no host tools** (systemctl, loginctl,
   dpkg/apt, sudo, git): append the system dirs inside the activation or the
   program (`PATH=$PATH:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin`)
