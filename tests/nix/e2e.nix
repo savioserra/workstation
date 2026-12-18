@@ -306,7 +306,7 @@ writeShellScriptBin "workstation-e2e" ''
   unset shim_bin
   pass "selection verbs live (a writable checkout copy: selected, add, dedup, refusals)"
 
-  step "the pubsub bus (the generation's unit, started by hand: no systemd in the lane)"
+  step "the pubsub bus (the generation's units, started by hand: no systemd in the lane)"
   bus_unit="${activationMinusGo}/home-files/.config/systemd/user/workstation-pubsub.service"
   [ -r "$bus_unit" ] \
     || fail "the pubsub bus" "$bus_unit is missing from the generation"
@@ -325,6 +325,14 @@ writeShellScriptBin "workstation-e2e" ''
   done
   [ -S "$XDG_RUNTIME_DIR/workstation/pubsub.sock" ] \
     || fail "the pubsub bus" "the socket never appeared ($(tail -n 3 "$home/.cache/e2e-bus.log" 2>/dev/null))"
+  # the tmux theme consumer: a unit of its own, attached to the bus
+  theme_unit="${activationMinusGo}/home-files/.config/systemd/user/workstation-pubsub-tmuxTheme.service"
+  [ -r "$theme_unit" ] \
+    || fail "the pubsub bus" "$theme_unit is missing from the generation"
+  theme_exec=$(${initTools}/bin/sed -n 's/^ExecStart=//p' "$theme_unit" | head -n 1)
+  theme_cmd=''${theme_exec//%t/$XDG_RUNTIME_DIR}
+  bash -c "$theme_cmd" >"$home/.cache/e2e-theme-consumer.log" 2>&1 &
+  theme_pid=$!
   pass "the pubsub bus"
 
   step "apply-driven switch (the removal apply: go deselected, next generation)"
@@ -340,12 +348,18 @@ writeShellScriptBin "workstation-e2e" ''
   pass "apply-driven switch (the removal apply: go deselected, next generation)"
 
   step "the running tmux server follows the apply (the managed config sourced)"
-  live_border=$("$tmux_bin" show-options -gv pane-border-status 2>/dev/null || true)
+  # the consumer sources the config after the switch returns: a bounded wait
+  live_border=""
+  for _ in $(seq 1 50); do
+    live_border=$("$tmux_bin" show-options -gv pane-border-status 2>/dev/null || true)
+    [ "$live_border" = top ] && break
+    sleep 0.1
+  done
   "$tmux_bin" kill-server >/dev/null 2>&1 || true
   [ "$live_border" = top ] \
-    || fail "the running tmux server follows the apply" "the server carries '$live_border' as its pane-border-status, not the managed config's"
+    || fail "the running tmux server follows the apply" "the server carries '$live_border' as its pane-border-status, not the managed config's ($(tail -n 3 "$home/.cache/e2e-theme-consumer.log" 2>/dev/null))"
   pass "the running tmux server follows the apply (the pick published, the bus dispatched, the consumer sourced)"
-  kill "$bus_pid" >/dev/null 2>&1 || true
+  kill "$theme_pid" "$bus_pid" >/dev/null 2>&1 || true
 
   step "routines on the switch (the outgoing teardown before the activation, the incoming activate routine after)"
   [ -r "$routines_log" ] || fail "routines on the switch" "no routine ran (no $routines_log)"
