@@ -10,6 +10,7 @@
 # | 4 | writes delegate to workstation-switch; an uncaptured machine refuses; no driver fails closed |
 # | 5 | add/remove: grammar, report row, baseline refusal; hosts/local/machine.json settings edited, pruned, apply offered |
 # | 6 | init: placeholders filled from detection, set fields kept, a converged re-init byte-identical, cancel writes nothing |
+# | 6d | the memory dialog: off/local/remote recorded, a non-http(s) URL refused, skipped with the agent off, no local server for root |
 # | 8 | the write plane switches the resolved checkout only |
 # | 10 | theme: delegates to workstation-theme anywhere (args unchanged); no switcher fails closed naming the fix |
 set -eu
@@ -44,7 +45,7 @@ case "\$*" in
       foundation) printf '{"baseline":true,"default":true,"kind":"baseline"}\n' ;;
       editor | terminal | terminal/tmux | theme | fonts | secrets | agent | languages)
         printf '{"baseline":false,"default":true,"kind":"domain"}\n' ;;
-      network | languages/elixir | languages/go | languages/node | languages/typescript)
+      network | languages/elixir | languages/go | languages/node | languages/typescript | agent/memory)
         printf '{"baseline":false,"default":false,"kind":"member"}\n' ;;
       *)
         printf 'stub nix: attribute does not exist\n' >&2
@@ -54,7 +55,7 @@ case "\$*" in
     exit 0
     ;;
   *"report.selectable"*)
-    printf '%s\n' '{"foundation":{"baseline":true,"default":true,"kind":"baseline"},"editor":{"baseline":false,"default":true,"kind":"domain"},"terminal":{"baseline":false,"default":true,"kind":"domain"},"terminal/tmux":{"baseline":false,"default":true,"kind":"domain"},"theme":{"baseline":false,"default":true,"kind":"domain"},"fonts":{"baseline":false,"default":true,"kind":"domain"},"secrets":{"baseline":false,"default":true,"kind":"domain"},"agent":{"baseline":false,"default":true,"kind":"domain"},"languages":{"baseline":false,"default":true,"kind":"domain"},"network":{"baseline":false,"default":false,"kind":"member"},"languages/elixir":{"baseline":false,"default":false,"kind":"member"},"languages/go":{"baseline":false,"default":false,"kind":"member"},"languages/node":{"baseline":false,"default":false,"kind":"member"},"languages/typescript":{"baseline":false,"default":false,"kind":"member"}}'
+    printf '%s\n' '{"foundation":{"baseline":true,"default":true,"kind":"baseline"},"editor":{"baseline":false,"default":true,"kind":"domain"},"terminal":{"baseline":false,"default":true,"kind":"domain"},"terminal/tmux":{"baseline":false,"default":true,"kind":"domain"},"theme":{"baseline":false,"default":true,"kind":"domain"},"fonts":{"baseline":false,"default":true,"kind":"domain"},"secrets":{"baseline":false,"default":true,"kind":"domain"},"agent":{"baseline":false,"default":true,"kind":"domain"},"languages":{"baseline":false,"default":true,"kind":"domain"},"network":{"baseline":false,"default":false,"kind":"member"},"languages/elixir":{"baseline":false,"default":false,"kind":"member"},"languages/go":{"baseline":false,"default":false,"kind":"member"},"languages/node":{"baseline":false,"default":false,"kind":"member"},"languages/typescript":{"baseline":false,"default":false,"kind":"member"},"agent/memory":{"baseline":false,"default":false,"kind":"member"}}'
     exit 0
     ;;
 esac
@@ -213,7 +214,15 @@ sel selected extra >/dev/null 2>&1 || rc=$?
 # 6
 cat >"$stub_dir/whiptail" <<'STUB'
 #!/bin/sh
-for a; do :; done
+kind=''
+def=''
+prev=''
+for a; do
+	case $prev in --default-item) def=$a ;; esac
+	case $a in --menu) kind=$a ;; esac
+	prev=$a
+done
+case $kind in --menu) printf '%s\n' "$def" >&2; exit 0 ;; esac
 printf '%s\n' "$a" >&2
 STUB
 init=$root/initflake
@@ -247,7 +256,15 @@ mkdir -p "$init/hosts/template"
 printf '%s\n' "$template" >"$init/hosts/template/machine.json"
 cat >"$stub_dir/whiptail" <<'STUB'
 #!/bin/sh
-for a; do :; done
+kind=''
+def=''
+prev=''
+for a; do
+	case $prev in --default-item) def=$a ;; esac
+	case $a in --menu) kind=$a ;; esac
+	prev=$a
+done
+case $kind in --menu) printf '%s\n' "$def" >&2; exit 0 ;; esac
 printf '%s\n' "$a" >&2
 STUB
 WORKSTATION_NO_APPLY=1 WORKSTATION_FLAKE=$init "$shim" init >/dev/null 2>&1 || fail 'init must seed hosts/local from the template'
@@ -282,6 +299,7 @@ done
 case $kind in
 --msgbox) exit 0 ;;
 --checklist) printf '\n' >&2; exit 0 ;;
+--menu) printf 'off\n' >&2; exit 0 ;;
 --yesno) exit 0 ;;
 esac
 case $prompt in
@@ -326,8 +344,10 @@ case $kind in
 --msgbox) exit 0 ;;
 --yesno) exit 1 ;;
 --checklist) printf '"elixir" "go"\n' >&2; exit 0 ;;
+--menu) printf 'remote\n' >&2; exit 0 ;;
 esac
 case $prompt in
+*Hindsight*) printf 'http://memory.example:8888\n' >&2 ;;
 *hostname*) printf 'newhost\n' >&2 ;;
 *operator\ user*) printf 'testuser\n' >&2 ;;
 *home\ directory*) printf '/home/testuser\n' >&2 ;;
@@ -348,6 +368,66 @@ WORKSTATION_NO_APPLY=1 WORKSTATION_FLAKE=$sp "$shim" setup >/dev/null 2>&1 ||
 	fail 'setup must keep an already-checked language checked'
 [ "$(q "$sp" '.settings.workstation.languages.node // "absent"')" = absent ] ||
 	fail 'an unchecked default-off language stays unset'
+[ "$(q "$sp" '.settings.workstation.agent.memory | tojson')" = '{"enable":true,"mode":"remote","url":"http://memory.example:8888"}' ] ||
+	fail "setup must record the remote memory and its URL (got: $(q "$sp" '.settings.workstation.agent.memory | tojson'))"
+
+# 6d — the memory dialog: off, local, remote; a bad URL refused; skipped with the agent off
+cat >"$stub_dir/whiptail" <<'STUB'
+#!/bin/sh
+kind=''
+prompt=''
+prev=''
+for a; do
+	case $prev in --inputbox|--yesno) prompt=$a ;; esac
+	case $a in --yesno|--menu|--msgbox|--inputbox|--checklist) kind=$a ;; esac
+	prev=$a
+done
+case $kind in
+--msgbox) exit 0 ;;
+--yesno) exit 1 ;;
+--checklist) printf '\n' >&2; exit 0 ;;
+--menu)
+	[ -z "${STUB_LOG:-}" ] || printf '%s\n' "$*" >>"$STUB_LOG"
+	[ -n "${STUB_MENU:-}" ] || exit 1
+	printf '%s\n' "$STUB_MENU" >&2
+	exit 0
+	;;
+esac
+case $prompt in
+*Hindsight*) printf '%s\n' "${STUB_URL:-}" >&2 ;;
+*) printf '%s\n' "$a" >&2 ;;
+esac
+STUB
+chmod +x "$stub_dir/whiptail"
+mm=$root/memoryflake
+machine "$mm" '{"host":"memhost","user":"testuser","home":"/home/testuser","system":"x86_64-linux","settings":{"workstation":{"agent":{"memory":{"enable":true,"mode":"remote","url":"http://old.example:8888"}}}}}'
+mem() { q "$mm" '.settings.workstation.agent.memory // "absent" | tojson'; }
+STUB_MENU=remote STUB_URL=https://new.example WORKSTATION_NO_APPLY=1 WORKSTATION_FLAKE=$mm "$shim" setup >/dev/null 2>&1 ||
+	fail 'setup with a remote memory must succeed'
+[ "$(mem)" = '{"enable":true,"mode":"remote","url":"https://new.example"}' ] || fail "setup must record the new memory URL (got: $(mem))"
+rc=0
+STUB_MENU=remote STUB_URL=ftp://bad.example WORKSTATION_NO_APPLY=1 WORKSTATION_FLAKE=$mm "$shim" setup >/dev/null 2>"$root/err" || rc=$?
+[ "$rc" = 2 ] || fail "a memory URL without http(s) must exit 2 (got $rc)"
+grep -q 'http:// or https://' "$root/err" || fail 'the URL refusal must name the accepted schemes'
+[ "$(mem)" = '{"enable":true,"mode":"remote","url":"https://new.example"}' ] || fail "a refused URL must leave the memory untouched (got: $(mem))"
+STUB_MENU=local WORKSTATION_NO_APPLY=1 WORKSTATION_FLAKE=$mm "$shim" setup >/dev/null 2>&1 || fail 'setup with a local memory must succeed'
+[ "$(mem)" = '{"enable":true,"mode":"local"}' ] || fail "setup must record the local memory (got: $(mem))"
+STUB_MENU=off WORKSTATION_NO_APPLY=1 WORKSTATION_FLAKE=$mm "$shim" setup >/dev/null 2>&1 || fail 'setup with the memory off must succeed'
+[ "$(mem)" = '"absent"' ] || fail "memory off must return the member to its default (got: $(mem))"
+machine "$mm" '{"host":"memhost","user":"testuser","home":"/home/testuser","system":"x86_64-linux","settings":{"workstation":{"agent":{"enable":false}}}}'
+WORKSTATION_NO_APPLY=1 WORKSTATION_FLAKE=$mm "$shim" setup >/dev/null 2>&1 || fail 'setup with the agent off must not ask the memory'
+[ "$(mem)" = '"absent"' ] || fail "the agent off must leave the memory unset (got: $(mem))"
+machine "$mm" '{"host":"memhost","user":"root","home":"/root","system":"x86_64-linux","settings":{}}'
+STUB_MENU=off STUB_LOG=$root/menu.log WORKSTATION_NO_APPLY=1 WORKSTATION_FLAKE=$mm "$shim" setup >/dev/null 2>&1 ||
+	fail 'setup for a root user must succeed'
+grep -q 'non-root' "$root/menu.log" || fail 'the root menu must say why the local server is absent'
+grep -q 'local a Hindsight server on this machine' "$root/menu.log" && fail 'the root menu must not offer the local server'
+rc=0
+STUB_MENU=local WORKSTATION_NO_APPLY=1 WORKSTATION_FLAKE=$mm "$shim" setup >/dev/null 2>"$root/err" || rc=$?
+[ "$rc" = 2 ] || fail "a local memory for a root user must exit 2 (got $rc)"
+grep -q 'non-root' "$root/err" || fail 'the root refusal must name the non-root requirement'
+[ "$(mem)" = '"absent"' ] || fail "a refused local memory must leave the memory unset (got: $(mem))"
+printf '#!/bin/sh\nexit 1\n' >"$stub_dir/whiptail"
 
 # 8
 last_switch() { grep '^switch-flake=' "$root/stub.log" | tail -n 1; }

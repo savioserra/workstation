@@ -1,0 +1,136 @@
+# Agent memory: Hindsight, the member `agent/memory` (off by default; init and
+# setup ask it).
+# | Mode | Server | Client |
+# | --- | --- | --- |
+# | local | `hindsight-server` on 127.0.0.1: a systemd user service (linux), a launchd agent (darwin) | the coding-agents plugin in OpenCode, `~/.hindsight/coding-agent.json` |
+# | remote | the server at `url` | the same |
+# | Local server | Source |
+# | --- | --- |
+# | the server | `hindsight-api-slim` from `hindsight/uv.lock`, through `uv run --frozen` |
+# | the LLM | the operator's `~/.config/hindsight/llm.env`; absent, the server stays down |
+# | the data | `~/.pg0/instances/hindsight-workstation`, left in place when the server leaves |
+{ wsLib, ... }:
+{
+  flake.modules.homeManager.agent =
+    {
+      config,
+      lib,
+      pkgs,
+      ...
+    }:
+    let
+      ws = wsLib.capability { inherit config lib pkgs; };
+      cfg = config.workstation.agent.memory;
+      local = cfg.mode == "local";
+      isDarwin = pkgs.stdenv.hostPlatform.isDarwin;
+      port = 9077;
+      apiUrl = if local then "http://127.0.0.1:${toString port}" else cfg.url;
+
+      plugin = pkgs.fetchzip {
+        url = "https://registry.npmjs.org/@vectorize-io/hindsight-coding-agents/-/hindsight-coding-agents-0.9.1.tgz";
+        hash = "sha256-jW5XsWAiIcUckEw0PVrs1ESEDOENQjjLCklM9L5PyRE=";
+      };
+
+      server = ws.script {
+        name = "hindsight-server";
+        inputs = [ pkgs.uv ];
+        file = ./files/hindsight-server.sh;
+        prelude = ''
+          project=${./hindsight}
+          port=${toString port}
+          database=pg0://hindsight-workstation
+          ca_bundle=${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt
+        '';
+      };
+
+      # the env file gate, then the start: one line per outcome
+      start = starter: ''
+        hsEnv="''${XDG_CONFIG_HOME:-$HOME/.config}/hindsight/llm.env"
+        if [ ! -r "$hsEnv" ]; then
+          echo "workstation: hindsight server waits for $hsEnv (HINDSIGHT_API_LLM_PROVIDER, HINDSIGHT_API_LLM_API_KEY, HINDSIGHT_API_LLM_MODEL) — then: workstation apply"
+        else
+          ${starter}
+        fi
+      '';
+      systemctl = "${pkgs.systemd}/bin/systemctl";
+    in
+    ws.capability [ "agent" "memory" ] {
+      description = "agent memory: a Hindsight server, local or remote, and its OpenCode client";
+      options = {
+        mode = lib.mkOption {
+          type = lib.types.enum [
+            "local"
+            "remote"
+          ];
+          default = "local";
+          description = "Where the Hindsight server runs: `local` serves one on 127.0.0.1, `remote` connects to `url`.";
+        };
+        url = lib.mkOption {
+          type = lib.types.nullOr lib.types.str;
+          default = null;
+          example = "http://memory.example:8888";
+          description = "The remote Hindsight server; the `remote` mode needs it.";
+        };
+      };
+      config = lib.mkMerge [
+        {
+          assertions = [
+            {
+              assertion = local || cfg.url != null;
+              message = "workstation.agent.memory.url: the remote mode needs the server URL (workstation setup asks it)";
+            }
+            {
+              assertion = !local || config.home.username != "root";
+              message = "workstation.agent.memory: the local server's embedded PostgreSQL refuses root — choose remote (workstation setup)";
+            }
+          ];
+
+          xdg.configFile."opencode/plugins/hindsight".source = plugin;
+          home.file.".hindsight/coding-agent.json".text = builtins.toJSON {
+            serverMode = "self-hosted";
+            inherit apiUrl;
+            autoUpdate = false;
+          };
+        }
+
+        (lib.mkIf (local && !isDarwin) {
+          systemd.user.services.hindsight-server = {
+            Unit = {
+              Description = "Hindsight memory server";
+              ConditionPathExists = "%E/hindsight/llm.env";
+            };
+            Service = {
+              ExecStart = "${server}/bin/hindsight-server";
+              Restart = "on-failure";
+              RestartSec = 30;
+            };
+            Install.WantedBy = [ "default.target" ];
+          };
+          home.activation.hindsightServer = lib.hm.dag.entryAfter [ "reloadSystemd" ] (start ''
+            if ${systemctl} --user show-environment >/dev/null 2>&1 &&
+              ! ${systemctl} --user is-active --quiet hindsight-server.service; then
+              run ${systemctl} --user start hindsight-server.service ||
+                echo "workstation: hindsight server failed to start — journalctl --user -u hindsight-server"
+            fi
+          '');
+        })
+
+        (lib.mkIf (local && isDarwin) {
+          launchd.agents.hindsight-server = {
+            enable = true;
+            config = {
+              ProgramArguments = [ "${server}/bin/hindsight-server" ];
+              RunAtLoad = true;
+              KeepAlive.SuccessfulExit = false;
+              ThrottleInterval = 30;
+              StandardOutPath = "${config.home.homeDirectory}/Library/Logs/hindsight-server.log";
+              StandardErrorPath = "${config.home.homeDirectory}/Library/Logs/hindsight-server.log";
+            };
+          };
+          home.activation.hindsightServer = lib.hm.dag.entryAfter [ "setupLaunchAgents" ] (start ''
+            run /bin/launchctl kickstart "gui/$(id -u)/org.nix-community.home.hindsight-server" >/dev/null 2>&1 || true
+          '');
+        })
+      ];
+    };
+}

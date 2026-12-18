@@ -12,15 +12,16 @@ workstation — the nixpkgs-native workstation substrate
 install (once per machine):
   init            capture this machine into hosts/local/machine.json (whiptail
                   dialogs prefilled from the detected values; a re-run
-                  keeps every field you set), choose the languages and the
-                  secrets vault, and run the first activation:
+                  keeps every field you set), choose the languages, the
+                  secrets vault and the agent memory (off, local or a
+                  remote Hindsight server), and run the first activation:
                     clone && workstation init
                   every later update is
                   `workstation apply` (WORKSTATION_NO_APPLY=1 skips the
                   first switch)
   setup           the inquiry again: every dialog of init, the current
-                  answers prefilled — the identity and the languages
-                  are both re-asked
+                  answers prefilled — the identity, the languages and the
+                  memory are re-asked
 
 selection (per-machine capability flags, hosts/local/machine.json settings):
   add <path>...        enable capability(ies) on this machine
@@ -341,6 +342,62 @@ init | setup)
 		done
 		printf 'workstation: languages: %s\n' "${sel:-none}"
 	}
+
+	# the agent memory (Hindsight): off, a local server, or a remote one at a
+	# URL; off returns the member to its default (the memory key leaves);
+	# skipped while the agent domain is off; a root user gets no local
+	# server (its embedded PostgreSQL refuses root)
+	memory_step() {
+		command -v whiptail >/dev/null 2>&1 || {
+			printf 'workstation: memory unchanged (whiptail absent) — workstation add agent/memory\n' >&2
+			return 0
+		}
+		[ "$(jqx -r '.settings.workstation.agent.enable != false' "$machine")" = true ] || return 0
+		cur=off
+		if [ "$(jqx -r '.settings.workstation.agent.memory.enable // false' "$machine")" = true ]; then
+			cur=$(jqx -r '.settings.workstation.agent.memory.mode // "local"' "$machine")
+		fi
+		rootuser=0
+		if [ "$(jqx -r '.user // ""' "$machine")" = root ]; then rootuser=1; fi
+		if [ "$rootuser" = 1 ]; then
+			set -- off 'no memory' remote 'a Hindsight server at a URL'
+			title='Agent memory (Hindsight; a local server needs a non-root user)'
+		else
+			set -- off 'no memory' local 'a Hindsight server on this machine' remote 'a Hindsight server at a URL'
+			title='Agent memory (Hindsight)'
+		fi
+		pick=$(whiptail --title " workstation $verb " --default-item "$cur" --menu \
+			"$title" 14 68 $(($# / 2)) "$@" \
+			3>&1 1>&2 2>&3) || die "$verb: cancelled" 1
+		case $pick in
+		off)
+			[ "$cur" = off ] || { machine_edit 'del(.settings.workstation.agent.memory)'; changed=1; }
+			;;
+		local)
+			[ "$rootuser" = 0 ] || die "$verb: a local memory server needs a non-root user — choose remote" 2
+			[ "$cur" = local ] || {
+				machine_edit '.settings.workstation.agent.memory = {enable: true, mode: "local"}'
+				changed=1
+			}
+			;;
+		remote)
+			url=$(jqx -r '.settings.workstation.agent.memory.url // ""' "$machine")
+			val=$(whiptail --title " workstation $verb " --inputbox \
+				'Hindsight server URL (http[s]://host[:port])' 9 68 "$url" \
+				3>&1 1>&2 2>&3) || die "$verb: cancelled" 1
+			case $val in
+			http://?* | https://?*) ;;
+			*) die "$verb: the memory URL must start with http:// or https:// (got: ${val:-empty})" 2 ;;
+			esac
+			if [ "$cur" != remote ] || [ "$val" != "$url" ]; then
+				machine_edit '.settings.workstation.agent.memory = {enable: true, mode: "remote", url: $u}' --arg u "$val"
+				changed=1
+			fi
+			;;
+		*) die "$verb: unknown memory choice: $pick" 1 ;;
+		esac
+		printf 'workstation: memory: %s\n' "$pick"
+	}
 	capture_field host 'machine name (hostname)' "$host"
 	capture_field user 'operator user' "$user"
 	capture_field home 'home directory' "$home_dir"
@@ -362,6 +419,7 @@ init | setup)
 	# the capture has written the machine file — the activation build carries it
 	mdir=$flake/hosts/local
 	langs_step
+	memory_step
 	if [ "${WORKSTATION_NO_APPLY:-}" = 1 ]; then
 		printf 'workstation: capture done; apply skipped (WORKSTATION_NO_APPLY=1) — next: workstation apply\n'
 		exit 0

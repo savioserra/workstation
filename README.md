@@ -5,7 +5,7 @@ tools, switched by one command and rolled back by another.
 
 The whole workstation is nix declarations: the shell and prompt, Neovim
 (LazyVim) with per-language setups, fonts, the CLI toolset, secrets
-wiring and the Hermes agent.
+wiring, the Hermes and OpenCode agents and their Hindsight memory.
 One nixpkgs input decides every version. Nothing is installed by hand,
 nothing drifts between machines.
 
@@ -40,8 +40,9 @@ sh -c "$(curl -fsSL https://raw.githubusercontent.com/savioserra/workstation/mai
 The installer clones to `~/workstation` (`WORKSTATION_CHECKOUT`
 overrides) and runs
 `workstation init`: a few dialogs prefilled with the detected hostname,
-user and home, the languages, and the first switch. Every later update
-is the same one-liner or `workstation apply` after a `git pull`.
+user and home, the languages, the agent memory, and the first switch.
+Every later update is the same one-liner or `workstation apply` after a
+`git pull`.
 
 ## The verbs
 
@@ -50,7 +51,7 @@ workstation apply            # switch this machine to what main builds
 workstation rollback         # back to the previous generation
 workstation add <path>       # turn a capability on  (workstation remove ...)
 workstation selected         # this machine's rows: on, off, baseline
-workstation setup             # the inquiry again: answers prefilled, languages re-asked
+workstation setup             # the inquiry again: answers prefilled, languages and memory re-asked
 workstation status           # the declared inventory
 workstation theme <name>     # pick a theme (`theme list` shows them): nvim follows
 workstation help             # the full contract
@@ -61,6 +62,17 @@ workstation help             # the full contract
 live in `hosts/local/machine.json` (gitignored) — edit it by hand if you
 prefer; an unknown flag is rejected at eval, a typo never silently
 no-ops.
+
+## Agent memory
+
+Hindsight long-term memory for OpenCode, `agent/memory`, off by default;
+`workstation init` and `workstation setup` ask where it lives.
+
+| Choice | What runs | Operator step |
+| --- | --- | --- |
+| off | nothing | — |
+| local | a Hindsight server on 127.0.0.1:9077, data in `~/.pg0`; a non-root user (its embedded PostgreSQL refuses root) | the LLM for fact extraction in `~/.config/hindsight/llm.env` (`HINDSIGHT_API_LLM_PROVIDER`, `HINDSIGHT_API_LLM_API_KEY`, `HINDSIGHT_API_LLM_MODEL`), then `workstation apply` |
+| remote | the client only, pointed at the URL | the server itself |
 
 ## Boundaries
 
