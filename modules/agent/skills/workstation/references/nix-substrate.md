@@ -28,8 +28,17 @@
 - Battery: `sh .github/scripts/check.sh` with nix + the flakes `NIX_CONFIG` — identity gate, history-prose gate, ShellCheck over `bin/ modules/ .github/scripts/ tests/ hosts/` + `install.sh`, the shim dispatch test, the report eval gate. Put shellcheck and nixfmt on PATH or the gates silently skip.
 - check.sh does NOT eval the legs: eval `nixosConfigurations.TEMPLATE`, `darwinConfigurations."TEMPLATE@TEMPLATE"`, `checks.x86_64-linux.e2e-home`/`e2e-driver` yourself; prove real host keys on a scratch copy with the machine files overlaid.
 - **Behavioral proof is the container E2E over the substrate's own surface** — no byte goldens, and no assertion about a shipped feature: the test surface is the mechanics (lifecycle, gating, the pick, the switch driver, the routine registry, the shell wiring order, the guards).
-- **Convergence proof on a standalone-HM leg**: the live generation is an indirection (`/nix/var/nix/profiles/per-user/<user>/profile-<N>-link` → a `-profile` store path), so it never string-equals the built `activationPackage` path. Prove convergence with the switch.log receipt (rev matches HEAD) — nothing else runs at deployment time.
+- **Convergence proof on a standalone-HM leg**: `readlink -f` of the home-manager profile (`~/.local/state/nix/profiles/home-manager`, else `/nix/var/nix/profiles/per-user/<user>/home-manager`) string-equals the `activationPackage` built from `git+file://<checkout>?rev=<HEAD>` with the machine-files override, plus the switch.log receipt at that rev — nothing else runs at deployment time.
 - Format before landing: nixfmt (RFC 166) over every tracked and new `.nix`.
+
+### Proving a teardown
+
+- Generations: the real host key built twice from the working tree — as-is, and with a scratch machine dir (`cp -a hosts/local`, jq `.settings.workstation.<cap>.enable = false`) via `--override-input machine-files path:<scratch>`; `ls <gen>/workstation-routines/teardown/` on both — the name present in the first, absent in the second.
+- Container: `docker run --rm --init -v /nix:/nix:ro` plus read-only seeds of the state the routine acts on (a `git clone --shared` of the real checkout, the program's dependency dirs copied in); procps and git from the store on PATH.
+- Stub incoming generation: a dir with a no-op `activate` and `workstation-routines` → the capability-off generation's tree; `~/.local/state/nix/profiles/home-manager` → `home-manager-2-link` → the stub, for the receipt.
+- Run: `WORKSTATION_SWITCH_HOME_GEN=<stub> <patched gen>/home-path/bin/workstation-switch apply` — the driver runs its baked outgoing teardown exactly as a real switch, with no `/nix` write.
+- Cases: each refusal (switch stops, stub activate absent, state intact), success (state gone, operator data present, receipt), rerun (idempotent skip), a partial remainder.
+- Host-side: only the refusal guards, each pre-checked in the same command before the routine runs.
 
 ## Module conventions (nixpkgs-idiomatic)
 
