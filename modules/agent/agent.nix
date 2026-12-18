@@ -7,7 +7,8 @@
 # | hermes-toolsets.nix | cli toolsets, disabled MCP servers, enabled plugins, the tool search mode |
 # | hermes-plugins.nix | authored plugins and their entry symlinks |
 # | hermes-skin.nix | a skin per theme, the pick's skin subscriber |
-# | hermes-gateway.nix | the running gateway's restart on moved inputs |
+# | hermes-gateway.nix | the gateway's process-tree helpers, the running gateway's restart on moved inputs |
+# | hermes-uninstall.nix | the teardown: the upstream uninstall when the capability leaves |
 { wsLib, ... }:
 {
   imports = [
@@ -18,6 +19,7 @@
     ./hermes-plugins.nix
     ./hermes-skin.nix
     ./hermes-gateway.nix
+    ./hermes-uninstall.nix
   ];
 
   flake.modules.homeManager.agent =

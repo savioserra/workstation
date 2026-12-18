@@ -1,5 +1,6 @@
-# The running gateway's restart: the activate routine `restartHermesGateway`,
-# keyed on the inputs the gateway loads at start.
+# The running gateway: its process-tree helpers (`programs.hermes.gatewayTree`)
+# and its restart, the activate routine `restartHermesGateway`, keyed on the
+# inputs the gateway loads at start.
 # | Input | Source |
 # | --- | --- |
 # | the checkout HEAD | `~/.hermes/hermes-agent`, read at the routine's run |
@@ -36,6 +37,15 @@
       );
     in
     {
+      options.programs.hermes.gatewayTree = lib.mkOption {
+        type = lib.types.package;
+        readOnly = true;
+        internal = true;
+        default = pkgs.replaceVars ./files/hermes-gateway-tree.sh { jq = "${pkgs.jq}/bin/jq"; };
+        defaultText = lib.literalExpression "files/hermes-gateway-tree.sh";
+        description = "The gateway's process-tree shell functions (`gateway_pid`, `inside <pid>`), sourced by the agent's routines.";
+      };
+
       config = ws.whenOn "agent" {
         workstation.routines.activate.restartHermesGateway = ''
           state="''${XDG_STATE_HOME:-$HOME/.local/state}/workstation"
@@ -45,17 +55,9 @@
           record() {
             mkdir -p "$state" && printf '%s\n' "$want" > "$stamp"
           }
-          # inside <pid>: the routine runs in that process's tree
-          inside() {
-            p=$$
-            while [ -n "$p" ] && [ "$p" -gt 1 ]; do
-              [ "$p" = "$1" ] && return 0
-              p=$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ')
-            done
-            return 1
-          }
-          pid=$(${pkgs.jq}/bin/jq -r 'if type == "object" then .pid else . end // empty' "$HOME/.hermes/gateway.pid" 2>/dev/null || true)
-          if [ -z "$pid" ] || ! kill -0 "$pid" 2>/dev/null; then
+          . ${hermes.gatewayTree}
+          pid=$(gateway_pid)
+          if [ -z "$pid" ]; then
             record
             echo "workstation: hermes gateway — none running"
           elif [ "$(cat "$stamp" 2>/dev/null)" = "$want" ]; then
