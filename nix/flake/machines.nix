@@ -14,6 +14,14 @@ in
   config.workstation.machines = {
     local = machineOf { root = inputs.machine-files; };
     template = machineOf { root = ../../hosts/template; };
+    template-nixos = machineOf {
+      root = ../../hosts/template;
+      overrides.leg = "nixos";
+    };
+    template-wsl = machineOf {
+      root = ../../hosts/template;
+      overrides.leg = "wsl";
+    };
     template-darwin = machineOf {
       root = ../../hosts/template;
       overrides.system = "aarch64-darwin";

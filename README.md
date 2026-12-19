@@ -40,7 +40,8 @@ sh -c "$(curl -fsSL https://raw.githubusercontent.com/savioserra/workstation/mai
 The installer clones to `~/workstation` (`WORKSTATION_CHECKOUT`
 overrides) and runs
 `workstation init`: a few dialogs prefilled with the detected hostname,
-user and home, the languages, the agent memory, and the first switch.
+user and home, the linux leg (standalone home-manager, native NixOS or
+WSL), the languages, the agent memory, and the first switch.
 Every later update is the same one-liner or `workstation apply` after a
 `git pull`.
 

@@ -20,7 +20,8 @@ in
           home = legs.home;
           report = config.flake.workstation.report;
           legs = {
-            linux = legs.linux machines.template;
+            linux = legs.linux machines.template-nixos [ ../../hosts/template/nixos.nix ];
+            wsl = legs.wsl machines.template-wsl;
             mac = legs.mac machines.template-darwin;
             home = legs.home machines.template.system machines.template.homeModules;
           };

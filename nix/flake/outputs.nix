@@ -35,8 +35,9 @@ in
     homeConfigurations = lib.optionalAttrs (!machine.isDarwin) {
       ${machine.homeKey} = machineHome;
     };
-    nixosConfigurations = lib.optionalAttrs (!machine.isDarwin) {
-      ${machine.systemKey} = legs.linux machine;
+    nixosConfigurations = lib.optionalAttrs (!machine.isDarwin && machine.leg != "home") {
+      ${machine.systemKey} =
+        if machine.leg == "wsl" then legs.wsl machine else legs.linux machine machine.systemModules;
     };
     darwinConfigurations = lib.optionalAttrs machine.isDarwin {
       ${machine.systemKey} = legs.mac machine;

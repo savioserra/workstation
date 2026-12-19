@@ -34,6 +34,7 @@ in
   } ''mkdir -p "$out" && mv "$reportPath" "$out/report.json"'';
 
   linux-leg-eval = evalCheck "linux-leg-eval" legs.linux.config.system.build.toplevel.drvPath;
+  wsl-leg-eval = evalCheck "wsl-leg-eval" legs.wsl.config.system.build.toplevel.drvPath;
   mac-leg-eval = evalCheck "mac-leg-eval" legs.mac.config.system.build.toplevel.drvPath;
   home-legs-eval = evalCheck "home-legs-eval" legs.home.activationPackage.drvPath;
 

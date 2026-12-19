@@ -7,8 +7,8 @@ generation's switch driver.
 
 ## Invariants
 
-- **Two targets.** mac and linux; WSL is linux.
-- **The machine is captured once.** `workstation init` writes `hosts/local/machine.json`, gitignored; the identity gate reds on personal strings in the tracked tree.
+- **Two targets.** mac and linux. A linux machine selects standalone home-manager, native NixOS or WSL as its leg; only the system legs export a system configuration.
+- **The machine is captured once.** `workstation init` writes `hosts/local/machine.json`, gitignored; a native NixOS or WSL machine may add its hardware and boot module as `hosts/local/nixos.nix`. The identity gate reds on personal strings in the tracked tree.
 - **Flags are options.** The machine's `settings` is a home-manager option tree; the module system validates every flag.
 - **Domains own their options.** A domain contributes to another only through an option the other declares, guarded by its enable.
 - **Resources-without-runtime is a defect.** A capability that names a tool ships the tool; verify smokes the consumer.

@@ -301,7 +301,10 @@ done
 case $kind in
 --msgbox) exit 0 ;;
 --checklist) printf '\n' >&2; exit 0 ;;
---menu) printf 'off\n' >&2; exit 0 ;;
+--menu)
+	case $* in *'How does this machine run'*) printf 'home\n' >&2 ;; *) printf 'off\n' >&2 ;; esac
+	exit 0
+	;;
 --yesno) exit 0 ;;
 esac
 case $prompt in
@@ -346,7 +349,10 @@ case $kind in
 --msgbox) exit 0 ;;
 --yesno) exit 1 ;;
 --checklist) printf '"elixir" "go"\n' >&2; exit 0 ;;
---menu) printf 'remote\n' >&2; exit 0 ;;
+--menu)
+	case $* in *'How does this machine run'*) printf 'home\n' >&2 ;; *) printf 'remote\n' >&2 ;; esac
+	exit 0
+	;;
 esac
 case $prompt in
 *Hindsight*) printf 'http://memory.example:8888\n' >&2 ;;
@@ -399,6 +405,7 @@ case $kind in
 --checklist) printf '\n' >&2; exit 0 ;;
 --menu)
 	case $* in
+	*'How does this machine run'*) ans=${STUB_LEG:-home} ;;
 	*'on your tailnet'*) ans=${STUB_PEER:-} ;;
 	*) ans=${STUB_MENU:-} ;;
 	esac
@@ -430,8 +437,9 @@ mm=$root/memoryflake
 machine "$mm" '{"host":"memhost","user":"testuser","home":"/home/testuser","system":"x86_64-linux","settings":{"workstation":{"agent":{"memory":{"enable":true,"mode":"remote","url":"http://old.example:8888"}}}}}'
 mem() { q "$mm" '.settings.workstation.agent.memory // "absent" | tojson'; }
 oc() { q "$mm" '.settings.workstation.agent.opencode // "absent" | tojson'; }
-STUB_MENU=remote STUB_URL=https://new.example WORKSTATION_NO_APPLY=1 WORKSTATION_FLAKE=$mm "$shim" setup >/dev/null 2>&1 ||
+STUB_LEG=nixos STUB_MENU=remote STUB_URL=https://new.example WORKSTATION_NO_APPLY=1 WORKSTATION_FLAKE=$mm "$shim" setup >/dev/null 2>&1 ||
 	fail 'setup with a remote memory must succeed'
+[ "$(q "$mm" .leg)" = nixos ] || fail 'setup must record the selected linux leg'
 [ "$(mem)" = '{"enable":true,"mode":"remote","url":"https://new.example"}' ] || fail "setup must record the new memory URL (got: $(mem))"
 rc=0
 STUB_MENU=remote STUB_URL=ftp://bad.example WORKSTATION_NO_APPLY=1 WORKSTATION_FLAKE=$mm "$shim" setup >/dev/null 2>"$root/err" || rc=$?

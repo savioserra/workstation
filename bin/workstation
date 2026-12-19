@@ -301,6 +301,33 @@ init | setup)
 		changed=1
 	}
 
+	# the Linux leg: standalone home-manager, native NixOS or WSL; a captured
+	# answer survives init, setup asks again with it selected
+	leg_step() {
+		[ "$(uname -s)" != Darwin ] || return 0
+		cur=$(jqx -r '.leg // ""' "$machine")
+		detected=home
+		grep -qi microsoft /proc/version 2>/dev/null && detected=wsl || true
+		if [ -z "$cur" ]; then
+			cur=$detected
+		elif [ "$reask" = 0 ]; then
+			return 0
+		fi
+		if command -v whiptail >/dev/null 2>&1; then
+			val=$(whiptail --title " workstation $verb " --default-item "$cur" --menu \
+				'How does this machine run the workstation?' 14 62 3 \
+				home 'standalone home-manager' nixos 'native NixOS' wsl 'NixOS on WSL' \
+				3>&1 1>&2 2>&3) || die "$verb: cancelled" 1
+		else
+			val=$cur
+		fi
+		if [ "$val" != "$(jqx -r '.leg // ""' "$machine")" ]; then
+			machine_edit '.leg = $v' --arg v "$val"
+			changed=1
+		fi
+		printf 'workstation: leg: %s\n' "$val"
+	}
+
 	# the language members the report offers, as a checklist carrying the
 	# machine's current selection; a member turned off by the checklist
 	# returns to its default (the flag key leaves)
@@ -467,6 +494,7 @@ init | setup)
 	fi
 	# the capture has written the machine file — the activation build carries it
 	mdir=$flake/hosts/local
+	leg_step
 	langs_step
 	memory_step
 	opencode_step

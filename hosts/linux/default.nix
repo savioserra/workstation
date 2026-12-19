@@ -1,12 +1,12 @@
-# The linux system leg (NixOS-WSL): the host identity, WSL, mosh, nix-ld
-# and the machine's home plane through home-manager. Applied by
-# nix/flake/legs.nix with importApply.
+# The native NixOS leg: the host identity, mosh, nix-ld and the machine's
+# home plane through home-manager. Applied by nix/flake/legs.nix with
+# importApply; WSL adds hosts/linux/wsl.nix.
 {
   machine,
   homePlane,
   pkgs,
 }:
-{ config, lib, ... }:
+{ config, ... }:
 {
   nixpkgs.pkgs = pkgs;
 
@@ -24,11 +24,11 @@
     homeDirectory = machine.home;
   };
 
-  wsl = {
-    enable = true;
-    defaultUser = lib.mkIf (machine.user != "root") machine.user;
-  };
   networking.hostName = config.workstation.host.name;
+  users.users.${machine.user} = {
+    inherit (machine) home;
+    isNormalUser = machine.user != "root";
+  };
 
   home-manager = {
     useGlobalPkgs = true;
