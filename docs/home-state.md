@@ -13,8 +13,8 @@ sessions and provider state stay user-owned.
 ## Hot-home scope law
 
 The file plane never tracks a hot home — a directory a running program
-mutates between switches (`~/.hermes`): tracked state there fights the
-program's writes. Two declarative carve-outs:
+mutates between switches (`~/.config/opencode`): tracked state there
+fights the program's writes. Two declarative carve-outs:
 
 - **Skill leaves**: managed skill files as read-only store links; an in-place edit is replaced at the next switch.
 - **Activation ensures**: hot state mutated at switch time under explicit guards — a clone or fetch only when absent or clean-and-behind, config keys only through the program's own CLI, only the declared ones, only on drift.

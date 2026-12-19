@@ -14,7 +14,7 @@ generation's switch driver.
 - **Resources-without-runtime is a defect.** A capability that names a tool ships the tool; verify smokes the consumer.
 - **Reads never mutate.** Every read verb is a pure eval over `workstation.report`; mutation is a switch — an atomic generation, its rollback, the `switch.log` receipt.
 - **Verification is behavioral.** Container activation, consumer smokes, eval assertions; no byte-goldens, no re-record rituals.
-- **`~/.hermes` stays hot home** ([home state](home-state.md#hot-home-scope-law)).
+- **A hot home stays untracked** ([home state](home-state.md#hot-home-scope-law)).
 
 ## The client law
 
