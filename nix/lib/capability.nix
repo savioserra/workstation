@@ -55,6 +55,17 @@ import ./payload.nix { inherit lib pkgs; }
   # by every enable on the owner's path; an undeclared owner fails the eval
   whenOn = owner: lib.mkIf (isOn (lib.toList owner));
 
+  # requireOn "network" "…": a requirement on another capability, checked
+  # through the same enable walk without reaching into its option tree
+  requireOn = owner: message: {
+    assertions = [
+      {
+        assertion = isOn (lib.toList owner);
+        inherit message;
+      }
+    ];
+  };
+
   # themeTokens: the color map tokens per theme,
   # { <theme> = { name; appearance; palette; ansi; }; }; a capability maps
   # them into its own setup; empty without the theme domain

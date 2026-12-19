@@ -42,10 +42,10 @@
           THEMES=${home}/.local/share/workstation/themes
           STATE=${home}/.local/state/workstation/theme
           DEFAULT=${cfg.default}
-          PUBSUB=${lib.optionalString config.workstation.pubsub.enable "${config.workstation.pubsub.program}/bin/workstation-pubsub"}
+          PUBSUB=workstation-pubsub
           publish_changed() {
             name=$(picked) || return 0
-            [ -n "$PUBSUB" ] || return 0
+            command -v "$PUBSUB" >/dev/null 2>&1 || return 0
             "$PUBSUB" publish theme.changed "{\"name\":\"$name\"}" --source theme || true
           }
         '';
@@ -62,6 +62,9 @@
       };
 
       config = ws.whenOn "theme" {
+        workstation.pubsub.publishers.theme = ws.whenOn "pubsub" {
+          types = [ "theme.changed" ];
+        };
         home.packages = [ program ];
         # the theme tree and the consumer links: the state path belongs to
         # the theme domain

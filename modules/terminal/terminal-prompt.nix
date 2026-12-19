@@ -65,6 +65,7 @@
         muted = "bright-black";
       };
       tmuxOn = config.workstation.terminal.tmux.enable;
+      themeOff = ws.themeTokens == { };
       # a tmux pane's shell renders the in-tmux prompt; any other shell the full one
       configSwitch = ''
         if [ -n "''${TMUX_PANE-}" ]; then
@@ -92,10 +93,10 @@
                 render = t: starship inTmux t.palette;
               };
             };
-            xdg.configFile."starship.toml" = lib.mkIf (!config.workstation.theme.enable) {
+            xdg.configFile."starship.toml" = lib.mkIf themeOff {
               text = starship payload ansi;
             };
-            xdg.configFile."starship-tmux.toml" = lib.mkIf (!config.workstation.theme.enable && tmuxOn) {
+            xdg.configFile."starship-tmux.toml" = lib.mkIf (themeOff && tmuxOn) {
               text = starship inTmux ansi;
             };
 

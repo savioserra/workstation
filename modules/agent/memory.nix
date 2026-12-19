@@ -89,10 +89,6 @@
               assertion = local || cfg.url != null;
               message = "workstation.agent.memory.url: the remote mode needs the server URL (workstation setup asks it)";
             }
-            {
-              assertion = !cfg.expose || (local && config.workstation.network.enable);
-              message = "workstation.agent.memory.expose: serves the local server through the network domain — mode local and `workstation add network`";
-            }
           ];
 
           xdg.configFile."opencode/plugins/hindsight".source = plugin;
@@ -102,6 +98,10 @@
             autoUpdate = false;
           };
         }
+
+        (lib.mkIf (local && cfg.expose) (
+          ws.requireOn "network" "workstation.agent.memory.expose: serves the local server through the network domain — mode local and `workstation add network`"
+        ))
 
         (lib.mkIf (local && cfg.expose) (
           ws.whenOn "network" {

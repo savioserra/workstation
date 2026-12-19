@@ -41,7 +41,7 @@
       });
       # the starlight pair rides the theme tokens: without the theme domain
       # harlequin ships its own themes
-      harlequinPkg = if config.workstation.theme.enable then harlequinStarlight else pkgs.harlequin;
+      harlequinPkg = if tokens == { } then pkgs.harlequin else harlequinStarlight;
       hsqlSkill =
         pkgs.runCommand "hsql-agent-skill-${pkgs.harlequin.version}"
           {
