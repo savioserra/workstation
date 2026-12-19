@@ -42,10 +42,11 @@
           THEMES=${home}/.local/share/workstation/themes
           STATE=${home}/.local/state/workstation/theme
           DEFAULT=${cfg.default}
-          PUBSUB=workstation-pubsub
+          # the owner-declared program works in the activation's minimal
+          # PATH; with the pubsub capability off its absent socket no-ops
+          PUBSUB=${config.workstation.pubsub.program}/bin/workstation-pubsub
           publish_changed() {
             name=$(picked) || return 0
-            command -v "$PUBSUB" >/dev/null 2>&1 || return 0
             "$PUBSUB" publish theme.changed "{\"name\":\"$name\"}" --source theme || true
           }
         '';
