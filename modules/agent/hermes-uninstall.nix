@@ -29,6 +29,8 @@
       config = ws.whenOn "agent" {
         workstation.routines.teardown.hermesUninstall = {
           owner = "agent";
+          # hermes leaving an agent that stays on runs it too
+          key = "hermes";
           body = ''
             ${uninstall}/bin/workstation-hermes-uninstall
           '';

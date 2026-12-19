@@ -153,6 +153,35 @@ in
         mkdir -p "$out"
       '';
 
+  # the agent teardown: teardown_due read from the driver over the agent
+  # home's own routine tree, and the uninstall's checkout guard
+  # (tests/nix/hermes-teardown.sh)
+  hermes-teardown =
+    let
+      agentHome = home pkgs.stdenv.hostPlatform.system [
+        ./e2e-home.nix
+        { workstation.agent.enable = true; }
+      ];
+      routines = agentHome.config.workstation.switch.routines;
+      driver = import ../../nix/lib/switch.nix {
+        inherit (pkgs) lib;
+        inherit pkgs routines;
+      };
+    in
+    pkgs.runCommand "workstation-check-hermes-teardown"
+      {
+        nativeBuildInputs = [
+          pkgs.git
+          pkgs.jq
+        ];
+      }
+      ''
+        bash ${./hermes-teardown.sh} \
+          ${driver}/bin/workstation-switch \
+          ${../../modules/agent/files/hermes-uninstall.sh}
+        mkdir -p "$out"
+      '';
+
   lazy-lock-merge =
     pkgs.runCommand "workstation-check-lazy-lock-merge"
       {
