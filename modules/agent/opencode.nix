@@ -51,10 +51,11 @@
                 update = "disable";
                 model = "kimi-code-plan-global/k3.1-pro#low";
               };
-              # theme `system`: the terminal's palette, which the theme domain sets
+              # theme `opencode`, the mode following the terminal: the theme
+              # domain's dark theme carries its colors
               cli = {
                 theme = {
-                  name = "system";
+                  name = "opencode";
                   mode = "system";
                 };
                 animations = true;

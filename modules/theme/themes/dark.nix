@@ -1,4 +1,6 @@
-# Tokyo Night dark: the tokyo-night-tmux night palette (janoamaral/tokyo-night-tmux, src/themes.sh).
+# OpenCode dark: OpenCode's default `opencode` theme in dark mode
+# (anomalyco/opencode, packages/tui/src/theme/assets/v2/opencode.json); each role
+# names the token it resolves, the hues from the theme's `dark.hue` table.
 { wsLib, ... }:
 {
   flake.modules.homeManager.theme =
@@ -14,26 +16,25 @@
     {
       config = ws.whenOn "theme" {
         workstation.theme.themes.dark = lib.mapAttrsRecursive (_: lib.mkDefault) {
-          description = "Tokyo Night";
+          description = "OpenCode";
           appearance = "dark";
-          # the plugin's roles: blue the active border, messages and the session;
-          # bblack/bgreen the selection; the 16 terminal colors stay the terminal's own
+          # the theme defines no terminal palette: the 16 terminal colors stay the terminal's own
           palette = {
-            accent = "#7aa2f7"; # blue
-            ok = "#73daca"; # green
-            warn = "#e0af68"; # yellow
-            err = "#f7768e"; # red
-            chrome = "#414868"; # black
-            text = "#a9b1d6"; # foreground
-            shortcut = "#bb9af7"; # magenta
-            selected_bg = "#2a2f41"; # bblack
-            selected_fg = "#41a6b5"; # bgreen
-            inactive = "#787c99"; # bwhite: the dimmed foreground of unfocused windows
-            ramp_start = "#73daca"; # green
-            ramp_mid = "#e0af68"; # yellow
-            ramp_end = "#f7768e"; # red
-            bg = "#1a1b26"; # background
-            muted = "#787c99"; # bwhite
+            accent = "#7699fe"; # hue.interactive.400 (blue): the selected action, feedback.info
+            ok = "#9ee77a"; # text.feedback.success: hue.green.400
+            warn = "#f5a742"; # text.feedback.warning
+            err = "#ef6c6c"; # text.feedback.error: hue.red.400
+            chrome = "#484848"; # border.base
+            text = "#ffffff"; # text.base: hue.neutral.100
+            shortcut = "#a383e2"; # categorical purple: hue.purple.400
+            selected_bg = "#23344b"; # background.action.primary $focused: hue.interactive.600
+            selected_fg = "#ffffff"; # text.action.primary $focused: text.base
+            inactive = "#808080"; # text.muted: hue.neutral.300
+            ramp_start = "#9ee77a"; # feedback.success
+            ramp_mid = "#f5a742"; # feedback.warning
+            ramp_end = "#ef6c6c"; # feedback.error
+            bg = "#080808"; # background.base: hue.neutral.900
+            muted = "#808080"; # text.muted: hue.neutral.300
           };
         };
       };

@@ -164,6 +164,7 @@
                   set -g menu-style 'fg=${ink},bg=${canvas}'
                   set -g menu-selected-style 'fg=${p.selected_fg},bg=${p.selected_bg}'
                   set -g menu-border-style 'fg=${p.chrome},bg=${canvas}'
+                  set -g @workstation-host-fg '${p.text}'
                   # the bar's background is the theme's own: the base and
                   # every segment's, so nothing in the bar stands out from
                   # the background color
