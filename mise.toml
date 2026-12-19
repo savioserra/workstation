@@ -1,0 +1,17 @@
+# The repository's development tools and its loop: `mise trust` once per
+# checkout, then `mise install` and `mise tasks`; versions and checksums in
+# `mise.lock`.
+[tools]
+node = "24"
+
+[tasks.check]
+description = "The battery: the source gates, ShellCheck and nixfmt from the flake's lock"
+run = "sh .github/scripts/check.sh"
+
+[tasks.fmt]
+description = "nixfmt over the tracked Nix files: the lock's formatter (`nix fmt`)"
+run = "git ls-files -z -- '*.nix' | xargs -0 nix --extra-experimental-features 'nix-command flakes' fmt --"
+
+[tasks.legs]
+description = "Every check's and configuration's drvPath, for the template machine and this one"
+run = "sh .github/scripts/legs.sh"

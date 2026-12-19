@@ -1,7 +1,10 @@
 # Workstation testing
 
 ```sh
-sh .github/scripts/check.sh       # the source gates
+mise trust && mise install        # once per checkout: the tools of mise.toml
+mise run check                    # the source gates
+mise run fmt                      # nixfmt over the tracked Nix files
+mise run legs                     # every check's and configuration's drvPath
 nix flake check                   # the eval gates (tests/nix/checks.nix)
 sh tests/nix/run-container.sh     # the container E2E (tests/nix/e2e.nix)
 ```

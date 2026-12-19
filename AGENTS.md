@@ -45,7 +45,8 @@ Read the nearest scoped `AGENTS.md` and follow the owning reference:
 Run checks relevant to the change. Before completion, run all available fast checks:
 
 ```bash
-sh .github/scripts/check.sh
+mise run check   # the source gates
+mise run legs    # every check's and configuration's drvPath
 ```
 
 Never run fixtures directly against an applied home. Behavioral acceptance

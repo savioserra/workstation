@@ -101,4 +101,4 @@ the background server stays up and answers at
 
 [docs/index.md](docs/index.md) maps the repository and its references;
 [AGENTS.md](AGENTS.md) is the contributor contract (checks:
-`sh .github/scripts/check.sh`).
+`mise run check`).

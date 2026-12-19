@@ -5,6 +5,7 @@
 *.bak
 .build/
 node_modules/
+mise.local.toml
 
 # Neovim runtime data belongs under XDG data/state/cache, not in Git.
 .nvim-data/

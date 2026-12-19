@@ -71,9 +71,9 @@ description: "Use when changing the workstation repository: the nix flake, a cap
 ## The loop
 
 1. New files: `git add -N <file>` before any eval sees them.
-2. Format: `nixfmt` (RFC 166) over every touched `.nix`.
-3. Battery: `sh .github/scripts/check.sh` with flakes enabled and `shellcheck` + `nixfmt` on PATH — an absent tool skips its gate silently. Run it as its own statement: a `| tail` before `&&` masks its exit code.
-4. Legs: every check's drvPath (`nix eval .#checks.x86_64-linux --apply builtins.attrNames`, then `nix eval --raw .#checks.x86_64-linux.<check>.drvPath`) and `nixosConfigurations.TEMPLATE.config.system.build.toplevel.drvPath`; darwin through `mac-leg-eval` or a darwin fixture machine.
+2. Format: `mise run fmt` (the lock's nixfmt, RFC 166, over the tracked `.nix`).
+3. Battery: `mise run check` — the gate tools build from the flake's lock. Run it as its own statement: a `| tail` before `&&` masks its exit code.
+4. Legs: `mise run legs` — every check's drvPath and every configuration the flake emits, for the template machine and `hosts/local`; exit 1 names each failing leg. Darwin legs from a darwin fixture machine through the same override.
 5. A machine's generation: `nix build --no-link --print-out-paths 'git+file://<checkout>#homeConfigurations."<user>@<host>".activationPackage' --override-input machine-files path:<dir>` — one call builds and prints; a second eval re-reads a dirty tree. Read the built tree (`<gen>/home-files/…`, `<gen>/workstation-routines/`): the built file is the proof, never the option value.
 6. Fixture machines: `hosts/local` copied to a scratch dir, `settings` edited with jq, built with the override — one fixture per mode or platform the change branches on.
 7. Shim changes: `.github/scripts/shim-dispatch.sh` (stub nix, stub whiptail) — every stub answers every dialog kind the shim asks, checklist answers quoted, stub `case` patterns most-specific first.
