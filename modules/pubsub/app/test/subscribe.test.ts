@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
 import { connect } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -25,6 +25,9 @@ const until = async (check: () => boolean, what: string): Promise<void> => {
   throw new Error(`never: ${what}`)
 }
 
+// the bus claims its path before it binds: the claim settles, then the socket
+const bound = (socket: string): Promise<void> => until(() => existsSync(socket), 'the bus socket')
+
 const publish = (socket: string, payload: unknown): Promise<void> =>
   new Promise((resolve, reject) => {
     const client = connect(socket, () => client.end(`${JSON.stringify(payload)}\n`))
@@ -40,6 +43,7 @@ test('exec: one process per event, in publication order, its patterns only', asy
   const out = join(dir, 'exec.ndjson')
   const running = new Bus({ socket, stateDir: join(dir, 'state'), historyDays: 1, memoryLimit: 16 })
   running.start()
+  await bound(socket)
   try {
     runExec({ socket, patterns: ['agent.*'], command: ['/bin/sh', '-c', `cat >> ${out}`], onClose: () => {} })
     // the subscription lands asynchronously: the first event arrives by replay
@@ -63,6 +67,7 @@ test('stream: every envelope reaches one long-lived process', async () => {
   const out = join(dir, 'stream.ndjson')
   const running = new Bus({ socket, stateDir: join(dir, 'state'), historyDays: 1, memoryLimit: 16 })
   running.start()
+  await bound(socket)
   try {
     runStream({ socket, patterns: ['*'], command: ['/bin/sh', '-c', `cat >> ${out}`], onClose: () => {} })
     await publish(socket, { type: 'agent.state', source: 'test', id: 'warm', data: null })

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
 import { connect } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -28,6 +28,9 @@ const until = async (check: () => boolean, what: string): Promise<void> => {
   }
   throw new Error(`never: ${what}`)
 }
+
+// the bus claims its path before it binds: the claim settles, then the socket
+const bound = (socket: string): Promise<void> => until(() => existsSync(socket), 'the bus socket')
 
 const publish = (socket: string, payload: unknown): Promise<void> =>
   new Promise((resolve, reject) => {
@@ -111,6 +114,7 @@ test('bus: a subscriber reads its own patterns, a repeated id once', async () =>
   const socket = join(dir, 'pubsub.sock')
   const running = bus(dir, socket)
   running.start()
+  await bound(socket)
   try {
     const watcher = subscriber(socket, ['agent.*'])
     await publish(socket, { type: 'agent.state', source: 'test', id: 'warm', data: null })
@@ -136,11 +140,13 @@ test('bus: a subscriber that attaches to a restarted bus is replayed the retaine
 
   const first = bus(dir, socket)
   first.start()
+  await bound(socket)
   await publish(socket, { type: 'theme.changed', source: 'test', id: 'kept', data: { name: 'light' } })
   first.stop()
 
   const second = bus(dir, socket)
   second.start()
+  await bound(socket)
   try {
     const watcher = subscriber(socket, ['theme.changed'])
     await until(() => watcher.lines().includes('"kept"'), 'the retained state')
@@ -155,6 +161,7 @@ test('bus: a subscriber reads the retained state on attach and only its patterns
   const socket = join(dir, 'pubsub.sock')
   const running = bus(dir, socket)
   running.start()
+  await bound(socket)
   try {
     await publish(socket, { type: 'agent.state', source: 'test', id: 'kept', data: { state: 'working' } })
 
