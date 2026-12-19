@@ -5,6 +5,10 @@
 # | off | on demand, as OpenCode starts it |
 # | on | supervised on 127.0.0.1:49374 (systemd user service, launchd agent), served to the tailnet at `https://<node>.<tailnet>.ts.net/` through the network domain's `serve`; a phone or browser pairs with `opencode pair --url https://<node>.<tailnet>.ts.net` |
 # | on, a switch | the running server keeps its sessions (`keep-old`); the next start runs the new package |
+# | Theme | Source |
+# | --- | --- |
+# | the theme domain on | `workstation`: `themes/workstation.json` links the pick's render (classic's document on the pick's appearance, its UI tokens from the theme roles); a pick sends the TUIs SIGUSR2, which re-reads it |
+# | the theme domain off | `opencode-classic` |
 { wsLib, ... }:
 {
   flake.modules.homeManager.agent =
@@ -26,6 +30,57 @@
         "exec ${config.programs.opencode.package}/bin/opencode serve --service --hostname 127.0.0.1 --port ${toString port}"
       ];
       systemctl = "${pkgs.systemd}/bin/systemctl";
+
+      classic = lib.importJSON ./files/opencode-classic.json;
+      # one workstation theme as an OpenCode theme document: both modes on the
+      # pick's hue table, the UI tokens from the roles, syntax and diffs classic's
+      openCodeTheme =
+        t:
+        let
+          p = t.palette;
+          hues.hue = classic.${t.appearance}.hue;
+        in
+        builtins.toJSON (
+          classic
+          // {
+            dark = hues;
+            light = hues;
+            base = lib.recursiveUpdate classic.base {
+              background = {
+                base = p.bg;
+                action.primary."$focused" = p.selected_bg;
+              };
+              border.base = p.chrome;
+              text = {
+                base = p.text;
+                muted = p.muted;
+                action.primary = {
+                  "$focused" = p.selected_fg;
+                  "$selected" = p.accent;
+                };
+                formfield = lib.genAttrs [
+                  "$hovered"
+                  "$focused"
+                  "$pressed"
+                  "$selected"
+                ] (_: p.accent);
+                feedback = {
+                  error.base = p.err;
+                  warning.base = p.warn;
+                  success.base = p.ok;
+                };
+              };
+            };
+          }
+        );
+      themeReload = ws.script {
+        name = "workstation-opencode-theme-reload";
+        inputs = [
+          pkgs.coreutils
+          pkgs.gawk
+        ];
+        file = ./files/opencode-theme-reload.sh;
+      };
     in
     ws.capability [ "agent" "opencode" ] {
       description = "the OpenCode runtime and its background server";
@@ -60,13 +115,9 @@
               { update = "disable"; }
               (lib.mkIf (cfg.model != null) { model = cfg.model; })
             ];
-            # theme `opencode`, the mode following the terminal: the theme
-            # domain's dark theme carries its colors
+            # the mode follows the terminal; the name: the theme section below
             cli = {
-              theme = {
-                name = "opencode";
-                mode = "system";
-              };
+              theme.mode = "system";
               animations = true;
               session = {
                 sidebar = "hide";
@@ -86,6 +137,26 @@
             };
           };
         }
+
+        { programs.opencode.cli.theme.name = lib.mkDefault "opencode-classic"; }
+
+        (ws.whenOn "theme" {
+          programs.opencode.cli.theme.name = "workstation";
+          workstation.theme.consumers.opencode = {
+            file = "opencode.json";
+            target = ".config/opencode/themes/workstation.json";
+            render = openCodeTheme;
+          };
+        })
+
+        (ws.whenOn "theme" (
+          ws.whenOn "pubsub" {
+            workstation.pubsub.consumers.opencodeTheme = {
+              events = [ "theme.changed" ];
+              command = [ "${themeReload}/bin/workstation-opencode-theme-reload" ];
+            };
+          }
+        ))
 
         (lib.mkIf cfg.expose (
           ws.requireOn "network" "workstation.agent.opencode.expose: served through the network domain — workstation add network"
