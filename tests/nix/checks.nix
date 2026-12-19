@@ -153,6 +153,45 @@ in
         mkdir -p "$out"
       '';
 
+  # the agent teardown: teardown_due read from the driver, over an outgoing
+  # generation whose only entry is the agent teardown of a key the agent
+  # home's own incoming manifest lacks (tests/nix/agent-teardown.sh)
+  agent-teardown =
+    let
+      agentHome = home pkgs.stdenv.hostPlatform.system [
+        ./e2e-home.nix
+        { workstation.agent.enable = true; }
+      ];
+      outgoing = pkgs.runCommand "workstation-check-agent-teardown-outgoing" { } ''
+        mkdir -p $out/teardown $out/activate
+        cp ${outgoingManifest} $out/manifest.json
+      '';
+      outgoingManifest = pkgs.writeText "workstation-check-agent-teardown-manifest.json" (
+        builtins.toJSON {
+          on = [ "agent" ];
+          teardown.hermesUninstall = {
+            owner = "agent";
+            key = "hermes";
+          };
+        }
+      );
+      driver = import ../../nix/lib/switch.nix {
+        inherit (pkgs) lib;
+        inherit pkgs;
+        routines = outgoing;
+      };
+    in
+    pkgs.runCommand "workstation-check-agent-teardown"
+      {
+        nativeBuildInputs = [ pkgs.jq ];
+      }
+      ''
+        bash ${./agent-teardown.sh} \
+          ${driver}/bin/workstation-switch \
+          ${agentHome.config.workstation.switch.routines}/manifest.json
+        mkdir -p "$out"
+      '';
+
   lazy-lock-merge =
     pkgs.runCommand "workstation-check-lazy-lock-merge"
       {
