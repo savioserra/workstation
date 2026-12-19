@@ -4,7 +4,7 @@
 # | Case | Outcome |
 # | --- | --- |
 # | this switch inside the gateway's process tree | refused: exit 1 |
-# | a runnable checkout with uncommitted changes, or one git cannot read | refused: exit 1 |
+# | a runnable checkout (a clone or a linked worktree) with uncommitted changes, or one git cannot read | refused: exit 1 |
 # | a runnable checkout | `hermes uninstall --yes`: the gateway service and processes, the wrappers, the caches, the checkout |
 # | upstream tail scripts still running from the checkout | their process groups stopped |
 # | a checkout remainder | removed |
@@ -21,7 +21,7 @@ if [ -n "$pid" ] && inside "$pid"; then
 fi
 
 if [ -f "$checkout/hermes_cli/main.py" ]; then
-  if [ -d "$checkout/.git" ]; then
+  if [ -e "$checkout/.git" ]; then
     if ! changes=$(git -C "$checkout" status --porcelain 2>&1); then
       echo "workstation: hermes uninstall refused — git cannot read $checkout: $changes" >&2
       exit 1

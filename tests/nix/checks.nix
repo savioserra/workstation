@@ -153,6 +153,47 @@ in
         mkdir -p "$out"
       '';
 
+  # the agent teardown against the real driver's teardown_due and the
+  # uninstall's checkout guard (tests/nix/hermes-teardown.sh): the
+  # outgoing manifest's agent teardowns are the agent home's own
+  hermes-teardown =
+    let
+      inherit (pkgs) lib;
+      agentHome = home pkgs.stdenv.hostPlatform.system [
+        ./e2e-home.nix
+        { workstation.agent.enable = true; }
+      ];
+      manifest = pkgs.writeText "workstation-check-hermes-teardown-manifest.json" (
+        builtins.toJSON {
+          on = [ "agent" ];
+          teardown = lib.mapAttrs (_: t: { inherit (t) owner key; }) (
+            lib.filterAttrs (_: t: t.owner == "agent") agentHome.config.workstation.routines.teardown
+          );
+        }
+      );
+      routines = pkgs.runCommand "workstation-check-hermes-teardown-routines" { } ''
+        mkdir -p $out/teardown
+        cp ${manifest} $out/manifest.json
+      '';
+      driver = import ../../nix/lib/switch.nix {
+        inherit (pkgs) lib;
+        inherit pkgs routines;
+      };
+    in
+    pkgs.runCommand "workstation-check-hermes-teardown"
+      {
+        nativeBuildInputs = [
+          pkgs.git
+          pkgs.jq
+        ];
+      }
+      ''
+        bash ${./hermes-teardown.sh} \
+          ${driver}/bin/workstation-switch \
+          ${../../modules/agent/files/hermes-uninstall.sh}
+        mkdir -p "$out"
+      '';
+
   lazy-lock-merge =
     pkgs.runCommand "workstation-check-lazy-lock-merge"
       {
