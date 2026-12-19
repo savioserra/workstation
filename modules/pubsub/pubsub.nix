@@ -23,12 +23,6 @@
       cfg = config.workstation.pubsub;
       pkg = import ./package.nix { inherit pkgs; };
 
-      # the generation's own systemctl where nixpkgs carries one; the bare
-      # name elsewhere, so a leg the assertion below refuses still evaluates
-      # far enough to report the refusal instead of a platform error
-      systemctl =
-        if pkgs.stdenv.hostPlatform.isLinux then "${pkgs.systemd}/bin/systemctl" else "systemctl";
-
       # a consumer is a unit of its own: it attaches to the bus and
       # subscribes, so adding one never restarts the bus
       consumerUnits = lib.mapAttrs' (name: consumer: {
@@ -127,53 +121,59 @@
         };
       };
 
-      config = {
-        # the bus and every consumer are systemd user units: a darwin leg
-        # carries no runtime to switch on
-        assertions = [
-          {
-            assertion = !pkgs.stdenv.hostPlatform.isDarwin;
-            message = "workstation.pubsub: no Darwin runtime yet (the bus and its consumers are systemd user units) — leave it off on macOS";
-          }
-        ];
+      config = lib.mkMerge [
+        {
+          # the bus and every consumer are systemd user units: a darwin leg
+          # carries no runtime to switch on
+          assertions = [
+            {
+              assertion = !pkgs.stdenv.hostPlatform.isDarwin;
+              message = "workstation.pubsub: no Darwin runtime yet (the bus and its consumers are systemd user units) — leave it off on macOS";
+            }
+          ];
 
-        home.packages = [
-          pkg.app
-        ]
-        ++ lib.filter (program: program != null) (
-          map (publisher: publisher.program) (lib.attrValues cfg.publishers)
-        );
+          home.packages = [
+            pkg.app
+          ]
+          ++ lib.filter (program: program != null) (
+            map (publisher: publisher.program) (lib.attrValues cfg.publishers)
+          );
+        }
 
-        # the bus holds no user state: a switch restarts it so the running
-        # process is the generation's
-        workstation.routines.activate.pubsubRestart = ''
-          if ${systemctl} --user is-active --quiet workstation-pubsub.service 2>/dev/null; then
-            ${systemctl} --user restart workstation-pubsub.service >/dev/null 2>&1 || true
-          fi
-        '';
+        # the units and the restart read a systemd the assertion above leaves
+        # to the linux legs
+        (lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
+          # the bus holds no user state: a switch restarts it so the running
+          # process is the generation's
+          workstation.routines.activate.pubsubRestart = ''
+            if ${pkgs.systemd}/bin/systemctl --user is-active --quiet workstation-pubsub.service 2>/dev/null; then
+              ${pkgs.systemd}/bin/systemctl --user restart workstation-pubsub.service >/dev/null 2>&1 || true
+            fi
+          '';
 
-        systemd.user.services = consumerUnits // {
-          workstation-pubsub = {
-            Unit.Description = "the workstation pubsub bus";
-            Service = {
-              ExecStart = lib.concatStringsSep " " [
-                "${pkg.app}/bin/workstation-pubsub"
-                "run"
-                "--socket"
-                "%t/workstation/pubsub.sock"
-                "--state"
-                "%S/workstation/pubsub"
-                "--history-days"
-                (toString cfg.historyDays)
-                "--memory"
-                (toString cfg.memoryEvents)
-              ];
-              Restart = "always";
-              RestartSec = 1;
+          systemd.user.services = consumerUnits // {
+            workstation-pubsub = {
+              Unit.Description = "the workstation pubsub bus";
+              Service = {
+                ExecStart = lib.concatStringsSep " " [
+                  "${pkg.app}/bin/workstation-pubsub"
+                  "run"
+                  "--socket"
+                  "%t/workstation/pubsub.sock"
+                  "--state"
+                  "%S/workstation/pubsub"
+                  "--history-days"
+                  (toString cfg.historyDays)
+                  "--memory"
+                  (toString cfg.memoryEvents)
+                ];
+                Restart = "always";
+                RestartSec = 1;
+              };
+              Install.WantedBy = [ "default.target" ];
             };
-            Install.WantedBy = [ "default.target" ];
           };
-        };
-      };
+        })
+      ];
     };
 }
