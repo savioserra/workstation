@@ -14,8 +14,8 @@ install (once per machine):
                   dialogs prefilled from the detected values; a re-run
                   keeps every field you set), choose the languages, the
                   secrets vault, the agent memory (off, local or a
-                  remote Hindsight server) and OpenCode on the tailnet,
-                  and run the first activation:
+                  remote Hindsight server), OpenCode on the tailnet and
+                  Orca, and run the first activation (then the join):
                     clone && workstation init
                   every later update is
                   `workstation apply` (WORKSTATION_NO_APPLY=1 skips the
@@ -23,6 +23,11 @@ install (once per machine):
   setup           the inquiry again: every dialog of init, the current
                   answers prefilled — the identity, the languages and the
                   memory are re-asked
+  join [<ssh destination>...]
+                  Orca's server here and on each reachable peer paired
+                  both ways, every two of them (peers: the tailnet's
+                  online linux and macOS nodes; an unreachable one asks
+                  its user@host); idempotent
 
 selection (per-machine capability flags, hosts/local/machine.json settings):
   add <path>...        enable capability(ies) on this machine
@@ -250,6 +255,132 @@ writable_machine() {
 		die "$1: $machine is read-only — run inside the workstation repo clone" 2
 }
 
+# on <ssh destination|-> <seconds> — the script on stdin, run there: a login
+# shell over ssh, sh here; a remote run past <seconds> is stopped
+on() {
+	if [ "$1" = - ]; then
+		sh -s
+		return
+	fi
+	# an asynchronous list reads /dev/null: the script rides fd 3
+	{ ssh -o BatchMode=yes -o ConnectTimeout=10 "$1" 'exec "${SHELL:-/bin/sh}" -l -s' <&3 3<&- & } 3<&0
+	pid=$!
+	# the timer off the caller's pipes: a sleeping child holds no output open
+	(
+		sleep "$2"
+		kill "$pid"
+	) </dev/null >/dev/null 2>&1 &
+	timer=$!
+	rc=0
+	wait "$pid" || rc=$?
+	kill "$timer" 2>/dev/null || :
+	return "$rc"
+}
+
+# reply — the payload lines a host printed, the prefix stripped
+reply() {
+	sed -n 's/^orca-join://p'
+}
+
+# ask <host> <command> — one Orca command's JSON there, on one line
+ask() {
+	printf '%s\n' "printf 'orca-join:'; $2 2>/dev/null | tr -d '\\n'; echo" | on "$1" 60 2>/dev/null | reply
+}
+
+# sq <word> — the word single-quoted for a script
+sq() {
+	printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"
+}
+
+# the host's tailnet name and its Orca server, ready within 90 s
+orca_probe=$(
+	cat <<'EOF'
+n=$(tailscale status --json 2>/dev/null | tr -d ' \n\t' | sed -n 's/.*"Self":{[^}]*"DNSName":"\([^."]*\).*/\1/p')
+n=${n:-$(hostname -s)}
+command -v orca >/dev/null 2>&1 || { echo "orca-join:absent $n"; exit 0; }
+i=0
+until orca status --json 2>/dev/null | tr -d ' \n\t' | grep -q '"state":"ready"'; do
+	i=$((i + 1))
+	[ "$i" -le 45 ] || { echo "orca-join:down $n"; exit 0; }
+	sleep 2
+done
+echo "orca-join:ready $n"
+EOF
+)
+
+# orca_join [ssh destination...] — the Orca servers of this host and of the
+# reachable peers paired both ways, every two of them; the peers default to
+# the tailnet's online linux and macOS nodes; a saved pairing that fails to
+# connect is paired again; pairing codes travel inside the scripts only
+orca_join() {
+	PATH=$PATH:$HOME/.nix-profile/bin:/etc/profiles/per-user/$(id -un)/bin
+	command -v orca >/dev/null 2>&1 ||
+		die 'join: Orca is not on this machine — workstation add agent/orca, then workstation apply' 2
+	if [ $# -eq 0 ]; then
+		command -v tailscale >/dev/null 2>&1 || die 'join: tailscale is not on PATH — the network domain provides it' 2
+		tsjson=$(tailscale status --json 2>/dev/null) || die 'join: tailscale status failed — is tailscaled up?' 1
+		# shellcheck disable=SC2046 # one peer name per word
+		set -- $(printf '%s\n' "$tsjson" | jqx -r '(.Peer // {})[] | select(.Online == true and (.OS == "linux" or .OS == "macOS")) | .DNSName | rtrimstr(".") | select(. != "")')
+	fi
+	tab=$(printf '\t')
+	work=$(mktemp -d) || die 'join: mktemp failed' 1
+	trap 'rm -rf "$work"' EXIT
+	state=$(printf '%s\n' "$orca_probe" | on - 0 | reply)
+	case $state in
+	ready\ *) printf -- '-\t%s\n' "${state#ready }" >"$work/hosts" ;;
+	*) die "join: this host's Orca server is not ready — journalctl --user -u orca-server (linux), ~/Library/Logs/orca-server.log (macOS)" 1 ;;
+	esac
+	for dest do
+		state=$(printf '%s\n' "$orca_probe" | on "$dest" 120 2>/dev/null | reply)
+		if [ -z "$state" ] && command -v whiptail >/dev/null 2>&1 && [ -t 0 ]; then
+			dest=$(whiptail --title ' workstation join ' --inputbox \
+				"SSH destination for ${dest%%.*} (user@host; empty skips it)" 9 68 "$(id -un)@${dest%%.*}" \
+				3>&1 1>&2 2>&3) || dest=''
+			[ -z "$dest" ] || state=$(printf '%s\n' "$orca_probe" | on "$dest" 120 2>/dev/null | reply)
+		fi
+		case $state in
+		ready\ *) printf '%s\t%s\n' "$dest" "${state#ready }" >>"$work/hosts" ;;
+		absent\ *) printf 'workstation: join: %s skipped — Orca is off there\n' "${state#absent }" ;;
+		down\ *) printf 'workstation: join: %s skipped — its Orca server is not ready\n' "${state#down }" ;;
+		*) printf 'workstation: join: %s skipped — unreachable over ssh (workstation join <user>@<host> names it)\n' "${dest:-a peer}" ;;
+		esac
+	done
+	paired=0
+	kept=0
+	failed=0
+	while IFS=$tab read -r xd xn; do
+		ask "$xd" 'orca environment list --json' | jqx -r '.result.environments[]?.name' >"$work/saved" 2>/dev/null || :
+		while IFS=$tab read -r yd yn; do
+			[ "$xn" != "$yn" ] || continue
+			if grep -qxF "$yn" "$work/saved"; then
+				if [ "$(ask "$xd" "orca status --environment $(sq "$yn") --json" | jqx -r '.result.runtime.connectionState // ""' 2>/dev/null)" = connected ]; then
+					kept=$((kept + 1))
+					continue
+				fi
+				ask "$xd" "orca environment rm --environment $(sq "$yn") --json" >/dev/null
+			fi
+			code=$(ask "$yd" 'orca pair --json' | jqx -r '.result.pairingUrl // ""' 2>/dev/null) || code=''
+			ok=''
+			case $code in
+			orca://*)
+				ok=$(ask "$xd" "orca environment add --name $(sq "$yn") --pairing-code $(sq "$code") --json" |
+					jqx -r '.ok // false' 2>/dev/null) || ok=''
+				;;
+			esac
+			code=''
+			if [ "$ok" = true ]; then
+				paired=$((paired + 1))
+				printf 'workstation: join: %s -> %s paired\n' "$xn" "$yn"
+			else
+				failed=$((failed + 1))
+				printf 'workstation: join: %s -> %s failed\n' "$xn" "$yn"
+			fi
+		done <"$work/hosts"
+	done <"$work/hosts"
+	printf 'workstation: join: %s paired, %s already paired, %s failed\n' "$paired" "$kept" "$failed"
+	[ "$failed" -eq 0 ]
+}
+
 case "$verb" in
 init | setup)
 	# capture once: a field the file already sets wins; the placeholders
@@ -474,6 +605,30 @@ init | setup)
 		[ "$(jqx -c '.settings.workstation.agent.opencode // null' "$machine")" = "$was" ] || changed=1
 		printf 'workstation: opencode on the tailnet: %s\n' "$(jqx -r '.settings.workstation.agent.opencode.expose // false' "$machine")"
 	}
+	# Orca on this machine, asked with the agent and the network domains on;
+	# no returns it to its default (the key leaves)
+	orca_step() {
+		command -v whiptail >/dev/null 2>&1 || return 0
+		[ "$(jqx -r '.settings.workstation.agent.enable != false' "$machine")" = true ] || return 0
+		[ "$(jqx -r '.settings.workstation.network.enable // false' "$machine")" = true ] || return 0
+		was=$(jqx -c '.settings.workstation.agent.orca // null' "$machine")
+		dflt=--defaultno
+		[ "$(jqx -r '.settings.workstation.agent.orca.enable // false' "$machine")" != true ] || dflt=''
+		# shellcheck disable=SC2086
+		if whiptail --title " workstation $verb " $dflt --yesno \
+			"Orca on this machine? The app, its CLI and its server on the tailnet; after the switch, workstation join pairs it with your other hosts." 11 72; then
+			machine_edit '.settings.workstation.agent.orca.enable = true'
+		else
+			machine_edit 'del(.settings.workstation.agent.orca)'
+		fi
+		[ "$(jqx -c '.settings.workstation.agent.orca // null' "$machine")" = "$was" ] || changed=1
+		printf 'workstation: orca: %s\n' "$(jqx -r '.settings.workstation.agent.orca.enable // false' "$machine")"
+	}
+	# after the switch: Orca paired with the peers, when this machine runs it
+	join_step() {
+		[ "$(jqx -r '.settings.workstation.agent.orca.enable // false' "$machine")" = true ] || return 0
+		(orca_join) || printf 'workstation: join incomplete — rerun: workstation join\n'
+	}
 	capture_field host 'machine name (hostname)' "$host"
 	capture_field user 'operator user' "$user"
 	capture_field home 'home directory' "$home_dir"
@@ -498,6 +653,7 @@ init | setup)
 	langs_step
 	memory_step
 	opencode_step
+	orca_step
 	if [ "${WORKSTATION_NO_APPLY:-}" = 1 ]; then
 		printf 'workstation: capture done; apply skipped (WORKSTATION_NO_APPLY=1) — next: workstation apply\n'
 		exit 0
@@ -520,6 +676,7 @@ init | setup)
 			"$drv/bin/darwin-rebuild" switch --flake "$ref#$key" \
 			${mdir:+--override-input machine-files "path:$mdir"} ||
 			die 'init: the first darwin switch failed' 1
+		join_step
 		printf 'workstation: applied — every later update is: workstation apply --system\n'
 		exit 0
 		;;
@@ -528,7 +685,11 @@ init | setup)
 	store_path=$(nixf build --no-link --print-out-paths \
 		"$ref#homeConfigurations.\"$key\".activationPackage")
 	"$store_path/activate"
+	join_step
 	printf 'workstation: applied — every later update is: workstation apply\n'
+	;;
+join)
+	orca_join "$@"
 	;;
 status | plan | capabilities)
 	[ -n "$flake" ] ||

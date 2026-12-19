@@ -3,6 +3,7 @@
 # | --- | --- |
 # | opencode.nix | OpenCode and its served skill |
 # | memory.nix | the member `agent/memory`: the Hindsight server, local or remote, and its OpenCode client |
+# | orca.nix | the member `agent/orca`: the Orca app, its CLI and its tailnet server |
 # | hermes-pin.nix | the pin, the interpreter floor, the pin manifest, the checkout ensure |
 # | hermes-launcher.nix | the launcher derivation and its PATH links |
 # | hermes-skills.nix | served skills, the authored skills, the bundled-name guard |
@@ -16,6 +17,7 @@
   imports = [
     ./opencode.nix
     ./memory.nix
+    ./orca.nix
     ./hermes-pin.nix
     ./hermes-launcher.nix
     ./hermes-skills.nix

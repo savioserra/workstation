@@ -10,9 +10,10 @@
 # | 4 | writes delegate to workstation-switch; an uncaptured machine refuses; no driver fails closed |
 # | 5 | add/remove: grammar, report row, baseline refusal; hosts/local/machine.json settings edited, pruned, apply offered |
 # | 6 | init: placeholders filled from detection, set fields kept, a converged re-init byte-identical, cancel writes nothing |
-# | 6d | the memory dialog: off/local/remote recorded, the exposure asked with the network on, tailnet peers offered, a non-http(s) URL refused, skipped with the agent off; OpenCode on the tailnet |
+# | 6d | the memory dialog: off/local/remote recorded, the exposure asked with the network on, tailnet peers offered, a non-http(s) URL refused, skipped with the agent off; OpenCode on the tailnet; Orca on the machine |
 # | 8 | the write plane switches the resolved checkout only |
 # | 10 | theme: delegates to workstation-theme anywhere (args unchanged); no switcher fails closed naming the fix |
+# | 11 | join: every two reachable hosts paired both ways, idempotent, a stale pairing re-paired, unreachable and non-linux/macOS peers left out, named destinations only when given, no pairing code printed; no Orca fails closed naming the fix |
 set -eu
 progname='shim-dispatch.sh'
 repo_root=$(CDPATH='' cd -P "$(dirname "$0")/../.." && pwd -P)
@@ -398,6 +399,7 @@ case $kind in
 	case $prompt in
 	*'Serve it'*) [ "${STUB_EXPOSE:-}" = 1 ] ;;
 	*'Serve OpenCode'*) [ "${STUB_OC:-}" = 1 ] ;;
+	*'Orca on this machine'*) [ "${STUB_ORCA:-}" = 1 ] ;;
 	*) exit 1 ;;
 	esac
 	exit
@@ -457,7 +459,7 @@ machine "$mm" '{"host":"memhost","user":"testuser","home":"/home/testuser","syst
 : >"$root/menu.log"
 STUB_LOG=$root/menu.log WORKSTATION_NO_APPLY=1 WORKSTATION_FLAKE=$mm "$shim" setup >/dev/null 2>&1 || fail 'setup with the agent off must not ask the memory'
 [ "$(mem)" = '"absent"' ] || fail "the agent off must leave the memory unset (got: $(mem))"
-grep -q -e 'Agent memory' -e 'Serve OpenCode' "$root/menu.log" && fail 'the agent off must ask neither the memory nor OpenCode on the tailnet'
+grep -q -e 'Agent memory' -e 'Serve OpenCode' -e 'Orca on this machine' "$root/menu.log" && fail 'the agent off must ask neither the memory, OpenCode on the tailnet nor Orca'
 machine "$mm" '{"host":"memhost","user":"root","home":"/root","system":"x86_64-linux","settings":{}}'
 STUB_MENU=local WORKSTATION_NO_APPLY=1 WORKSTATION_FLAKE=$mm "$shim" setup >/dev/null 2>&1 || fail 'a local memory for a root user must succeed'
 [ "$(mem)" = '{"enable":true,"mode":"local"}' ] || fail "a root user must get the local memory (got: $(mem))"
@@ -483,6 +485,11 @@ STUB_MENU=off STUB_OC=1 STUB_TS=$root/ts.json WORKSTATION_NO_APPLY=1 WORKSTATION
 [ "$(oc)" = '{"expose":true}' ] || fail "yes must record OpenCode on the tailnet (got: $(oc))"
 STUB_MENU=off WORKSTATION_NO_APPLY=1 WORKSTATION_FLAKE=$mm "$shim" setup >/dev/null 2>&1 || fail 'setup with OpenCode off the tailnet must succeed'
 [ "$(oc)" = '"absent"' ] || fail "no must return OpenCode to its default (got: $(oc))"
+orcasel() { q "$mm" '.settings.workstation.agent.orca // "absent" | tojson'; }
+STUB_MENU=off STUB_ORCA=1 STUB_TS=$root/ts.json WORKSTATION_NO_APPLY=1 WORKSTATION_FLAKE=$mm "$shim" setup >/dev/null 2>&1 || fail 'setup with Orca must succeed'
+[ "$(orcasel)" = '{"enable":true}' ] || fail "yes must record Orca on the machine (got: $(orcasel))"
+STUB_MENU=off WORKSTATION_NO_APPLY=1 WORKSTATION_FLAKE=$mm "$shim" setup >/dev/null 2>&1 || fail 'setup without Orca must succeed'
+[ "$(orcasel)" = '"absent"' ] || fail "no must return Orca to its default (got: $(orcasel))"
 printf '#!/bin/sh\nexit 1\n' >"$stub_dir/tailscale"
 printf '#!/bin/sh\nexit 1\n' >"$stub_dir/whiptail"
 
@@ -542,4 +549,95 @@ rc=0
 [ "$rc" = 2 ] || fail "theme without the switcher must exit 2 (got $rc)"
 grep -q 'workstation add theme' "$root/err" || fail 'the missing-switcher failure must name the fix'
 
-echo "$progname: OK (dispatch, resolution order, delegation, fail-closed, selection, init, switch-checkout and theme paths all hold)"
+# 11 — join: every two reachable hosts paired both ways over stub ssh, idempotent,
+# a stale pairing paired again, an unreachable peer skipped, no code printed
+js=$root/join
+mkdir -p "$js"
+cat >"$stub_dir/tailscale" <<'STUB'
+#!/bin/sh
+h=${ORCA_STUB_HOST:-a}
+cat <<JSON
+{
+  "Self": {"ID": "n$h", "HostName": "$h", "DNSName": "$h.example.ts.net.", "OS": "linux"},
+  "Peer": {
+    "pb": {"DNSName": "b.example.ts.net.", "OS": "linux", "Online": true},
+    "pc": {"DNSName": "c.example.ts.net.", "OS": "macOS", "Online": true},
+    "pd": {"DNSName": "d.example.ts.net.", "OS": "iOS", "Online": true},
+    "pe": {"DNSName": "e.example.ts.net.", "OS": "linux", "Online": false}
+  }
+}
+JSON
+STUB
+cat >"$stub_dir/ssh" <<'STUB'
+#!/bin/sh
+while [ $# -gt 0 ]; do
+	case $1 in -o) shift 2 ;; *) break ;; esac
+done
+h=${1#*@}
+h=${h%%.*}
+case " ${STUB_SSH_DOWN:-} " in *" $h "*) exit 255 ;; esac
+ORCA_STUB_HOST=$h exec sh -s
+STUB
+cat >"$stub_dir/orca" <<'STUB'
+#!/bin/sh
+h=${ORCA_STUB_HOST:-a}
+s=$ORCA_STUB_STATE/$h
+mkdir -p "$s/env"
+printf '%s %s\n' "$h" "$*" >>"$ORCA_STUB_STATE/calls"
+arg() { while [ $# -gt 1 ]; do [ "$1" = "$want" ] && { printf '%s' "$2"; return; }; shift; done; }
+case "$1 $2" in
+'status --json') printf '{\n  "result": {\n    "runtime": {\n      "state": "ready"\n    }\n  }\n}\n' ;;
+'status --environment')
+	if [ "$(cat "$s/env/$3" 2>/dev/null)" = valid ]; then c=connected; else c=disconnected; fi
+	printf '{"ok": true, "result": {"runtime": {"connectionState": "%s"}}}\n' "$c"
+	;;
+'environment list')
+	printf '{"result": {"environments": ['
+	sep=''
+	for f in "$s"/env/*; do [ -e "$f" ] || continue; printf '%s{"name": "%s"}' "$sep" "${f##*/}"; sep=','; done
+	printf ']}}\n'
+	;;
+'pair --json')
+	n=$(($(cat "$s/count" 2>/dev/null || echo 0) + 1))
+	echo "$n" >"$s/count"
+	printf '{"result": {"pairingUrl": "orca://pair?co=%s-%s"}}\n' "$h" "$n"
+	;;
+'environment add')
+	want=--name; name=$(arg "$@")
+	want=--pairing-code; code=$(arg "$@")
+	case $code in "orca://pair?co=$name-"*) echo valid >"$s/env/$name"; echo '{"ok": true}' ;; *) echo '{"ok": false}' ;; esac
+	;;
+'environment rm') rm -f "$s/env/$4"; echo '{"ok": true}' ;;
+esac
+STUB
+chmod +x "$stub_dir/tailscale" "$stub_dir/ssh" "$stub_dir/orca"
+saved() { for f in "$js/state/$1/env"/*; do [ -e "$f" ] && printf '%s ' "${f##*/}"; done; }
+export ORCA_STUB_STATE="$js/state"
+out=$("$shim" join 2>&1) || fail "join over reachable peers must succeed (got: $out)"
+printf '%s\n' "$out" | grep -q 'join: 6 paired, 0 already paired, 0 failed' || fail "join must pair every two hosts both ways (got: $out)"
+[ "$(saved a)$(saved b)$(saved c)" = 'b c a c a b ' ] || fail "each host must save the other two (got: a=$(saved a) b=$(saved b) c=$(saved c))"
+[ -z "$(saved d)$(saved e)" ] || fail 'join must leave non-linux/macOS and offline peers out'
+printf '%s\n' "$out" | grep -q 'orca://' && fail 'join must never print a pairing code'
+out=$("$shim" join 2>&1) || fail "a converged join must succeed (got: $out)"
+printf '%s\n' "$out" | grep -q 'join: 0 paired, 6 already paired, 0 failed' || fail "a converged join must pair nothing (got: $out)"
+echo stale >"$js/state/b/env/c"
+out=$("$shim" join 2>&1) || fail "join over a stale pairing must succeed (got: $out)"
+printf '%s\n' "$out" | grep -q 'b -> c paired' || fail "a stale pairing must be paired again (got: $out)"
+printf '%s\n' "$out" | grep -q 'join: 1 paired, 5 already paired' || fail "only the stale pairing must move (got: $out)"
+rm -rf "$js/state"
+out=$(STUB_SSH_DOWN=c "$shim" join 2>&1) || fail "join with an unreachable peer must succeed (got: $out)"
+printf '%s\n' "$out" | grep -q 'c.example.ts.net skipped — unreachable' || fail "an unreachable peer must be named as skipped (got: $out)"
+printf '%s\n' "$out" | grep -q 'join: 2 paired, 0 already paired, 0 failed' || fail "the reachable hosts must still pair (got: $out)"
+rm -rf "$js/state"
+out=$("$shim" join b.example.ts.net 2>&1) || fail "join with a named destination must succeed (got: $out)"
+[ "$(saved a)$(saved b)$(saved c)" = 'b a ' ] || fail "a named destination must limit the join to it (got: a=$(saved a) b=$(saved b) c=$(saved c))"
+rm -f "$stub_dir/orca"
+rc=0
+HOME=$js "$shim" join 2>"$root/err" || rc=$?
+[ "$rc" = 2 ] || fail "join without Orca must exit 2 (got $rc)"
+grep -q 'workstation add agent/orca' "$root/err" || fail 'join without Orca must name the fix'
+unset ORCA_STUB_STATE
+printf '#!/bin/sh\nexit 1\n' >"$stub_dir/tailscale"
+rm -f "$stub_dir/ssh"
+
+echo "$progname: OK (dispatch, resolution order, delegation, fail-closed, selection, init, switch-checkout, theme and join paths all hold)"
