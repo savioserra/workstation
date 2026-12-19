@@ -7,14 +7,6 @@
   home.username = "e2e";
   home.homeDirectory = "/home/e2e";
   workstation.switch.homeAttr = "e2e@container";
-  programs.hermes.skills.secrets.profiles = [
-    "default"
-    "fresh"
-  ];
-  programs.hermes.skills.hsql.profiles = [
-    "default"
-    "fresh"
-  ];
   workstation.foundation.shell.extras = "stty -ixon";
   # the routine fixture both generations carry: a teardown no switch runs
   # (its owner stays on)

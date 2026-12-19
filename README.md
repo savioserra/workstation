@@ -5,7 +5,7 @@ tools, switched by one command and rolled back by another.
 
 The whole workstation is nix declarations: the shell and prompt, Neovim
 (LazyVim) with per-language setups, fonts, the CLI toolset, secrets
-wiring, the Hermes and OpenCode agents and their Hindsight memory.
+wiring, the OpenCode and Orca agents and their Hindsight memory.
 One nixpkgs input decides every version. Nothing is installed by hand,
 nothing drifts between machines.
 

@@ -23,7 +23,7 @@ const feed = (chunks: string[]): ReturnType<Scanner['feed']> => {
 }
 
 test('a report parses into its record', () => {
-  const parsed = parseReport('state=blocked:kind=auth:app=hermes:progress=40:msg=VG9rZW4=')
+  const parsed = parseReport('state=blocked:kind=auth:app=opencode:progress=40:msg=VG9rZW4=')
 
   assert.deepEqual(parsed, {
     type: 'report',
@@ -33,7 +33,7 @@ test('a report parses into its record', () => {
       state: 'blocked',
       kind: 'auth',
       progress: 40,
-      app: 'hermes',
+      app: 'opencode',
       title: null,
       msg: 'VG9rZW4='
     }
@@ -119,10 +119,10 @@ test('a prompt ends the transient records', () => {
 
 test('an app-less record inherits from its nearest ancestor', () => {
   const records = new Records()
-  records.apply(null, report('state=working:id=turn:app=hermes').record)
+  records.apply(null, report('state=working:id=turn:app=opencode').record)
   records.apply(null, report('state=blocked:kind=permission:id=turn/1').record)
 
-  assert.equal(records.wanted()?.app, 'hermes')
+  assert.equal(records.wanted()?.app, 'opencode')
 })
 
 test('the record set is capped', () => {
@@ -137,7 +137,7 @@ test('the record set is capped', () => {
 
 test('a report body carries what the terminal shows', () => {
   const records = new Records()
-  records.apply(null, report('state=working:id=a:app=hermes:title=czow').record)
+  records.apply(null, report('state=working:id=a:app=opencode:title=czow').record)
   const record = records.wanted()!
   const back = report(reportBody(record)).record
 
@@ -162,9 +162,9 @@ test('a prompt mark is an event', () => {
 
 test('a report split across chunks is one event', () => {
   const first = `${ESC}]7501;state=wor`
-  const second = `king:app=hermes${BEL}`
+  const second = `king:app=opencode${BEL}`
 
-  assert.deepEqual(feed([first, second]), [{ kind: 'report', body: 'state=working:app=hermes' }])
+  assert.deepEqual(feed([first, second]), [{ kind: 'report', body: 'state=working:app=opencode' }])
 })
 
 test('a passthrough-wrapped report is decoded', () => {

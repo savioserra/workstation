@@ -33,7 +33,7 @@ export type Parsed =
   | { type: 'report'; id: string | null; record: StatusRecord }
   | { type: 'clear'; id: string | null }
 
-// one report body (`state=working:app=hermes:msg=…`) to a record or a clear
+// one report body (`state=working:app=opencode:msg=…`) to a record or a clear
 export const parseReport = (body: string): Parsed | null => {
   const fields = new Map<string, string>()
   let id: string | null = null

@@ -47,5 +47,5 @@ derivation, an activation script, or a verify assertion.
 - Neovim imports by a successful startup with the composed profile.
 - Languages with real files, parsers and attached LSP clients.
 - Formatters by on-disk output.
-- The agent stack on every host, ending in the `hermes --version` consumer smoke — an absent or broken runtime is provisioning drift, never a documented state.
+- The agent stack on every host — an absent or broken runtime is provisioning drift, never a documented state.
 - Directory existence: supporting evidence, never proof.

@@ -22,7 +22,7 @@ Read the nearest scoped `AGENTS.md` and follow the owning reference:
 
 ## Operating contract
 
-- A capability that names a tool ships the tool: resources-without-runtime (a clone, a symlink or a config with no provisioned, working binary) is a defect, not a documented manual step. Verify must smoke the consumer (`hermes --version`-class checks), not only fingerprints.
+- A capability that names a tool ships the tool: resources-without-runtime (a clone, a symlink or a config with no provisioned, working binary) is a defect, not a documented manual step. Verify must smoke the consumer (a `<tool> --version`-class check), not only fingerprints.
 - Edit source, not deployed state. Every payload lives with its owning capability under `modules/<domain>/` (module and bytes co-located); home state is declared and linked from the store, never checked in as deployed state. Never implicitly overwrite a clone.
 - `workstation` is the sole public lifecycle interface (apply / rollback / update / sync / init / add / remove); the staged write-plane driver it execs is internal, never user-facing.
 - Keep domains self-contained: a domain declares its own options; it contributes to another only through an option that domain declares, guarded by its enable; no cross-domain imports.
@@ -58,8 +58,6 @@ declared surface. Native Linux and macOS arm64 acceptance stays explicit.
 | Change | Required updates |
 | --- | --- |
 | Tool or Neovim version | `flake.lock` (`nix flake update`) |
-| Hermes Agent pin | `hermesRev` + hash in `modules/agent/hermes-pin.nix` |
-| Managed Hermes skill | `modules/agent/skills/<name>/`, the `programs.hermes.skills` entry, `modules/agent/verify/hermes.sh` |
 | Capability | `modules/<domain>/` (module + payload bytes co-located), tests; a doc only for what the code cannot say |
 | Neovim language | the language entry in the language domain's module, lockfiles if needed, behavior case |
 | Removed deployed source | drop the declaration: the generation diff removes what the file plane owned |

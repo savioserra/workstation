@@ -144,16 +144,16 @@ writeShellScriptBin "workstation-e2e" ''
   wt=$(find_client workstation-theme) || fail "theme plane" "workstation-theme is not on PATH"
   # the file plane: a consumer's link follows the pick — what it resolves to
   # moves when the pick does (the theme tree's store names carry no path shape)
-  skin_dark=$(readlink -f "$home/.hermes/skins/workstation.yaml" 2>/dev/null || true)
-  [ -n "$skin_dark" ] \
-    || fail "theme plane" "the skin consumer's link resolves to nothing"
+  theme_dark=$(readlink -f "$home/.config/opencode/themes/workstation.json" 2>/dev/null || true)
+  [ -n "$theme_dark" ] \
+    || fail "theme plane" "the theme consumer's link resolves to nothing"
   "$wt" light >/dev/null \
     || fail "theme plane" "workstation-theme light failed"
   [ "$("$wt" current)" = light ] \
     || fail "theme plane" "the pick did not move to light"
-  skin_light=$(readlink -f "$home/.hermes/skins/workstation.yaml" 2>/dev/null || true)
-  [ -n "$skin_light" ] && [ "$skin_light" != "$skin_dark" ] \
-    || fail "theme plane" "the consumer link did not follow the pick ($skin_dark -> $skin_light)"
+  theme_light=$(readlink -f "$home/.config/opencode/themes/workstation.json" 2>/dev/null || true)
+  [ -n "$theme_light" ] && [ "$theme_light" != "$theme_dark" ] \
+    || fail "theme plane" "the consumer link did not follow the pick ($theme_dark -> $theme_light)"
   rc=0
   "$wt" set nope 2>/dev/null || rc=$?
   [ "$rc" = 2 ] \
