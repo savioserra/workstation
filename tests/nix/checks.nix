@@ -9,6 +9,8 @@
   report,
 }:
 let
+  inherit (pkgs) lib;
+
   e2eHome =
     selections:
     (home pkgs.stdenv.hostPlatform.system [
@@ -46,6 +48,41 @@ in
         ./e2e-home.nix
         { workstation.theme.enable = false; }
       ]).activationPackage.drvPath;
+
+  # pubsub off on a darwin home: the domain declares no consumer and the
+  # activation still evaluates
+  darwin-pubsub-off =
+    let
+      darwinHome = home "aarch64-darwin" [ ./e2e-home.nix ];
+      pubsub = darwinHome.config.workstation.pubsub;
+    in
+    assert lib.assertMsg (
+      !pubsub.enable
+    ) "darwin-pubsub-off: workstation.pubsub.enable holds on a darwin home";
+    assert lib.assertMsg (pubsub.consumers == { })
+      "darwin-pubsub-off: the darwin home declares the pubsub consumer(s) ${lib.concatStringsSep ", " (lib.attrNames pubsub.consumers)}";
+    evalCheck "darwin-pubsub-off" darwinHome.activationPackage.drvPath;
+
+  # pubsub forced on over a darwin home: the capability's own assertion
+  # refuses the leg, read from the failing assertions
+  darwin-pubsub-refused =
+    let
+      refusedHome = home "aarch64-darwin" [
+        ./e2e-home.nix
+        ./assertions-held.nix
+        { workstation.pubsub.enable = true; }
+      ];
+      refusal = "workstation.pubsub: no Darwin runtime yet (the bus and its consumers are systemd user units) — leave it off on macOS";
+      failures = map (entry: entry.message) (
+        lib.filter (entry: !entry.assertion) (lib.concatLists refusedHome.options.assertions.definitions)
+      );
+    in
+    assert lib.assertMsg (lib.elem refusal failures)
+      "darwin-pubsub-refused: the failing assertions carry no pubsub refusal (${lib.concatStringsSep " | " failures})";
+    pkgs.runCommand "workstation-check-darwin-pubsub-refused" {
+      inherit refusal;
+      passAsFile = [ "refusal" ];
+    } ''mkdir -p "$out" && mv "$refusalPath" "$out/refusal"'';
 
   e2e-home = e2eHome ./e2e-selections.nix;
   e2e-minus-go-home = e2eHome ./e2e-selections-minus-go.nix;

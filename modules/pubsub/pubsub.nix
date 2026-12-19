@@ -8,6 +8,7 @@
 # | `workstation-pubsub exec` / `stream` | a consumer's subscription: one process per event, or one long-lived process |
 # | `workstation.pubsub.consumers` | the handlers that subscribe, by name; each is a unit of its own |
 # | `workstation.pubsub.publishers` | the domains' publishers, declared with the types they emit |
+# | `workstation.pubsub.enable` | the legs that carry a runtime: linux; no macOS runtime yet (the bus and its consumers are systemd user units) |
 { wsLib, ... }:
 {
   flake.modules.homeManager.pubsub =
@@ -49,8 +50,8 @@
       }) cfg.consumers;
     in
     ws.capability [ "pubsub" ] {
-      description = "the workstation pubsub bus";
-      default = true;
+      description = "the workstation pubsub bus (linux; no macOS runtime yet)";
+      default = pkgs.stdenv.hostPlatform.isLinux;
       options = {
         program = lib.mkOption {
           type = lib.types.package;
@@ -122,6 +123,15 @@
 
       config = lib.mkMerge [
         {
+          # the bus and every consumer are systemd user units: a darwin leg
+          # carries no runtime to switch on
+          assertions = [
+            {
+              assertion = !pkgs.stdenv.hostPlatform.isDarwin;
+              message = "workstation.pubsub: no Darwin runtime yet (the bus and its consumers are systemd user units) — leave it off on macOS";
+            }
+          ];
+
           home.packages = [
             pkg.app
           ]
@@ -130,7 +140,8 @@
           );
         }
 
-        # the bus runs as a systemd user service: linux legs only
+        # the units and the restart read a systemd the assertion above leaves
+        # to the linux legs
         (lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
           # the bus holds no user state: a switch restarts it so the running
           # process is the generation's
