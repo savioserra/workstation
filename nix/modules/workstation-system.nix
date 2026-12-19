@@ -1,8 +1,8 @@
-# The system plane on NixOS and nix-darwin: system packages.
+# The system plane on NixOS and nix-darwin: operator-supplied system
+# packages. Capability tools stay in the home plane that owns them.
 {
   config,
   lib,
-  pkgs,
   ...
 }:
 let
@@ -20,10 +20,6 @@ in
   };
 
   config = lib.mkIf cfg.enable {
-    environment.systemPackages = [
-      pkgs.btop
-      pkgs.tmux
-    ]
-    ++ cfg.extraPackages;
+    environment.systemPackages = cfg.extraPackages;
   };
 }
