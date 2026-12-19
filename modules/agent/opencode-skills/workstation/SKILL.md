@@ -84,7 +84,7 @@ description: "Use when changing the workstation repository: the nix flake, a cap
 
 - Test surface: the substrate's mechanics — lifecycle, gating, selection, the switch driver, routines, shell wiring order, guards; never a shipped tool's presence or output.
 - History-prose gate: no dates, ticket ids or history words anywhere in the tracked tree, comments and the gate's own source included; a functional date pin goes through a lockfile.
-- Identity gate: no host names, users, tailnet names or addresses in the tracked tree, prose included; examples as `<user>@<host>`.
+- User-agnostic: no host names, users, home or checkout folders, install paths, tailnet names, addresses or machine sets in the tracked tree or a design, prose included; each from the machine files, `$HOME`/XDG, `id -un`, `tailscale status --json` or a setup dialog; examples as `<user>@<host>`.
 - Docs and comments: tables, bullets, commands; noun-phrase fragments; the current world only; no restated values or inventories — the owning path or the command that answers.
 - No backward compatibility: a shape change breaks cleanly; existing machines move by a one-off outside the repo.
 - Nix: no `with`, `rec`, `<nixpkgs>`, `builtins.getEnv`, `fetchTarball`; `pkgs.stdenv.hostPlatform.is*`; strict `attrsOf`; every gated option declares a default.
