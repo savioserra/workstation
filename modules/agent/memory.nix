@@ -7,7 +7,7 @@
 # | remote | the server at `url` | the same |
 # | Local server | Source |
 # | --- | --- |
-# | the server | `hindsight-api-slim` from `hindsight/uv.lock`, through `uv run --frozen` |
+# | the server | `hindsight-api-slim` from `hindsight/uv.lock`, through `uv run --frozen` on the Python and uv of `hindsight/mise.lock` |
 # | the LLM | the operator's `~/.config/hindsight/llm.env`; absent, the server stays down |
 # | the data | `~/.pg0/instances/hindsight-workstation`, left in place when the server leaves |
 { wsLib, ... }:
@@ -36,7 +36,7 @@
         name = "hindsight-server";
         inputs = [
           pkgs.coreutils
-          pkgs.uv
+          pkgs.mise
         ]
         ++ lib.optional pkgs.stdenv.hostPlatform.isLinux pkgs.util-linux;
         file = ./files/hindsight-server.sh;

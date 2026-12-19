@@ -1,0 +1,4 @@
+# The Hindsight environment's tools: the requests here, the builds in `mise.lock`.
+[tools]
+python = "3.12"
+uv = "0.13"

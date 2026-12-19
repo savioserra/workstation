@@ -8,7 +8,7 @@
 # | embeddings, reranker, knowledge-bank embeddings | ONNX in process, unless the env file names others |
 # | bind address, port, database | the prelude |
 # | TLS roots | `SSL_CERT_FILE` when set, else the nixpkgs CA bundle |
-# | the environment | `${XDG_DATA_HOME:-~/.local/share}/hindsight/venv`, synced to the lock at start |
+# | the environment | Python and uv from `mise.lock` (a mise of its own: data under `${XDG_DATA_HOME:-~/.local/share}/hindsight/mise`, no global config); the venv `${XDG_DATA_HOME:-~/.local/share}/hindsight/venv`, synced to `uv.lock` at start |
 # | uid 0 | a user namespace mapping it to nobody: the embedded PostgreSQL refuses root; files stay root's |
 # | no env file | exit 0: the server stays down |
 set -eu
@@ -34,8 +34,20 @@ export HINDSIGHT_API_HOST=127.0.0.1
 export HINDSIGHT_API_PORT="$port"
 export HINDSIGHT_API_DATABASE_URL="$database"
 export SSL_CERT_FILE="${SSL_CERT_FILE:-$ca_bundle}"
-export UV_PROJECT_ENVIRONMENT="${XDG_DATA_HOME:-$HOME/.local/share}/hindsight/venv"
-export UV_PYTHON_PREFERENCE=only-managed
+data=${XDG_DATA_HOME:-$HOME/.local/share}/hindsight
+state=${XDG_STATE_HOME:-$HOME/.local/state}/hindsight
+export MISE_DATA_DIR="$data/mise"
+export MISE_CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/hindsight/mise"
+export MISE_STATE_DIR="$state/mise"
+export MISE_CONFIG_DIR="$state/mise/config"
+export MISE_GLOBAL_CONFIG_FILE="$MISE_CONFIG_DIR/config.toml"
+export MISE_TRUSTED_CONFIG_PATHS="$project"
+export MISE_LOCKED=1 MISE_YES=1
+mise -C "$project" install --quiet
+PATH="$(mise -C "$project" bin-paths | tr '\n' ':')$PATH"
+export UV_PROJECT_ENVIRONMENT="$data/venv"
+UV_PYTHON="$(mise -C "$project" which python)"
+export UV_PYTHON UV_PYTHON_DOWNLOADS=never
 set -- uv run --frozen --no-dev --project "$project" hindsight-api
 [ "$(id -u)" != 0 ] || set -- unshare --user --map-user=65534 --map-group=65534 -- "$@"
 exec "$@"
