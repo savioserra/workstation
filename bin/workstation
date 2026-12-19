@@ -13,8 +13,9 @@ install (once per machine):
   init            capture this machine into hosts/local/machine.json (whiptail
                   dialogs prefilled from the detected values; a re-run
                   keeps every field you set), choose the languages, the
-                  secrets vault and the agent memory (off, local or a
-                  remote Hindsight server), and run the first activation:
+                  secrets vault, the agent memory (off, local or a
+                  remote Hindsight server) and OpenCode on the tailnet,
+                  and run the first activation:
                     clone && workstation init
                   every later update is
                   `workstation apply` (WORKSTATION_NO_APPLY=1 skips the
@@ -345,8 +346,12 @@ init | setup)
 
 	# the agent memory (Hindsight): off, a local server, or a remote one at a
 	# URL; off returns the member to its default (the memory key leaves);
-	# skipped while the agent domain is off; a root user gets no local
-	# server (its embedded PostgreSQL refuses root)
+	# skipped while the agent domain is off
+	# | Choice | Next dialog |
+	# | --- | --- |
+	# | local, the network domain on | serve it to the tailnet at /hindsight (yes/no) |
+	# | remote, a reachable tailscaled | the online linux and macOS peers, each at https://<peer>/hindsight, or another URL |
+	# | remote, no tailscaled | the URL |
 	memory_step() {
 		command -v whiptail >/dev/null 2>&1 || {
 			printf 'workstation: memory unchanged (whiptail absent) — workstation add agent/memory\n' >&2
@@ -357,46 +362,90 @@ init | setup)
 		if [ "$(jqx -r '.settings.workstation.agent.memory.enable // false' "$machine")" = true ]; then
 			cur=$(jqx -r '.settings.workstation.agent.memory.mode // "local"' "$machine")
 		fi
-		rootuser=0
-		if [ "$(jqx -r '.user // ""' "$machine")" = root ]; then rootuser=1; fi
-		if [ "$rootuser" = 1 ]; then
-			set -- off 'no memory' remote 'a Hindsight server at a URL'
-			title='Agent memory (Hindsight; a local server needs a non-root user)'
-		else
-			set -- off 'no memory' local 'a Hindsight server on this machine' remote 'a Hindsight server at a URL'
-			title='Agent memory (Hindsight)'
-		fi
+		was=$(jqx -c '.settings.workstation.agent.memory // null' "$machine")
+		tsjson=$(tailscale status --json 2>/dev/null) || tsjson=''
 		pick=$(whiptail --title " workstation $verb " --default-item "$cur" --menu \
-			"$title" 14 68 $(($# / 2)) "$@" \
+			'Agent memory (Hindsight)' 14 68 3 \
+			off 'no memory' local 'a Hindsight server on this machine' remote 'a Hindsight server at a URL' \
 			3>&1 1>&2 2>&3) || die "$verb: cancelled" 1
 		case $pick in
 		off)
 			[ "$cur" = off ] || { machine_edit 'del(.settings.workstation.agent.memory)'; changed=1; }
 			;;
 		local)
-			[ "$rootuser" = 0 ] || die "$verb: a local memory server needs a non-root user — choose remote" 2
-			[ "$cur" = local ] || {
+			expose=false
+			if [ "$(jqx -r '.settings.workstation.network.enable // false' "$machine")" = true ]; then
+				node=$(printf '%s\n' "${tsjson:-null}" | jqx -r '.Self.DNSName // "" | rtrimstr(".")' 2>/dev/null) || node=''
+				dflt=--defaultno
+				[ "$(jqx -r '.settings.workstation.agent.memory.expose // false' "$machine")" != true ] || dflt=''
+				# shellcheck disable=SC2086
+				if whiptail --title " workstation $verb " $dflt --yesno \
+					"Serve it to your tailnet at https://${node:-<node>.<tailnet>.ts.net}/hindsight?" 9 68; then
+					expose=true
+				fi
+			fi
+			if [ "$expose" = true ]; then
+				machine_edit '.settings.workstation.agent.memory = {enable: true, mode: "local", expose: true}'
+			else
 				machine_edit '.settings.workstation.agent.memory = {enable: true, mode: "local"}'
-				changed=1
-			}
+			fi
 			;;
 		remote)
 			url=$(jqx -r '.settings.workstation.agent.memory.url // ""' "$machine")
-			val=$(whiptail --title " workstation $verb " --inputbox \
-				'Hindsight server URL (http[s]://host[:port])' 9 68 "$url" \
-				3>&1 1>&2 2>&3) || die "$verb: cancelled" 1
+			val=other
+			peers=$(printf '%s\n' "${tsjson:-null}" | jqx -r '
+				(.Peer // {})[] | select(.Online == true and (.OS == "linux" or .OS == "macOS"))
+				| .DNSName | rtrimstr(".") | select(. != "")' 2>/dev/null) || peers=''
+			if [ -n "$peers" ]; then
+				set --
+				for p in $peers; do set -- "$@" "$p" "https://$p/hindsight"; done
+				set -- "$@" other 'another URL'
+				cdflt=other
+				case $url in https://*/hindsight)
+					cdflt=${url#https://}
+					cdflt=${cdflt%/hindsight}
+					;;
+				esac
+				val=$(whiptail --title " workstation $verb " --default-item "$cdflt" --menu \
+					'Hindsight server on your tailnet' 18 76 $(($# / 2)) "$@" \
+					3>&1 1>&2 2>&3) || die "$verb: cancelled" 1
+				[ "$val" = other ] || val=https://$val/hindsight
+			fi
+			if [ "$val" = other ]; then
+				val=$(whiptail --title " workstation $verb " --inputbox \
+					'Hindsight server URL (http[s]://host[:port][/path])' 9 68 "$url" \
+					3>&1 1>&2 2>&3) || die "$verb: cancelled" 1
+			fi
 			case $val in
 			http://?* | https://?*) ;;
 			*) die "$verb: the memory URL must start with http:// or https:// (got: ${val:-empty})" 2 ;;
 			esac
-			if [ "$cur" != remote ] || [ "$val" != "$url" ]; then
-				machine_edit '.settings.workstation.agent.memory = {enable: true, mode: "remote", url: $u}' --arg u "$val"
-				changed=1
-			fi
+			machine_edit '.settings.workstation.agent.memory = {enable: true, mode: "remote", url: $u}' --arg u "$val"
 			;;
 		*) die "$verb: unknown memory choice: $pick" 1 ;;
 		esac
+		[ "$(jqx -c '.settings.workstation.agent.memory // null' "$machine")" = "$was" ] || changed=1
 		printf 'workstation: memory: %s\n' "$pick"
+	}
+	# OpenCode's background server to the tailnet, asked with the agent and the
+	# network domains on; no returns it to its default (the key leaves)
+	opencode_step() {
+		command -v whiptail >/dev/null 2>&1 || return 0
+		[ "$(jqx -r '.settings.workstation.agent.enable != false' "$machine")" = true ] || return 0
+		[ "$(jqx -r '.settings.workstation.network.enable // false' "$machine")" = true ] || return 0
+		was=$(jqx -c '.settings.workstation.agent.opencode // null' "$machine")
+		node=$(tailscale status --json 2>/dev/null | jqx -r '.Self.DNSName // "" | rtrimstr(".")' 2>/dev/null) || node=''
+		dflt=--defaultno
+		[ "$(jqx -r '.settings.workstation.agent.opencode.expose // false' "$machine")" != true ] || dflt=''
+		# shellcheck disable=SC2086
+		if whiptail --title " workstation $verb " $dflt --yesno \
+			"Serve OpenCode to your tailnet at https://${node:-<node>.<tailnet>.ts.net}/ ? A phone or browser then pairs with: opencode pair --url https://${node:-<node>.<tailnet>.ts.net}" 11 72; then
+			machine_edit '.settings.workstation.agent.opencode.expose = true'
+		else
+			machine_edit 'del(.settings.workstation.agent.opencode)'
+		fi
+		[ "$(jqx -c '.settings.workstation.agent.opencode // null' "$machine")" = "$was" ] || changed=1
+		printf 'workstation: opencode on the tailnet: %s\n' "$(jqx -r '.settings.workstation.agent.opencode.expose // false' "$machine")"
 	}
 	capture_field host 'machine name (hostname)' "$host"
 	capture_field user 'operator user' "$user"
@@ -420,6 +469,7 @@ init | setup)
 	mdir=$flake/hosts/local
 	langs_step
 	memory_step
+	opencode_step
 	if [ "${WORKSTATION_NO_APPLY:-}" = 1 ]; then
 		printf 'workstation: capture done; apply skipped (WORKSTATION_NO_APPLY=1) — next: workstation apply\n'
 		exit 0

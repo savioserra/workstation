@@ -9,6 +9,7 @@
 # | bind address, port, database | the prelude |
 # | TLS roots | `SSL_CERT_FILE` when set, else the nixpkgs CA bundle |
 # | the environment | `${XDG_DATA_HOME:-~/.local/share}/hindsight/venv`, synced to the lock at start |
+# | uid 0 | a user namespace mapping it to nobody: the embedded PostgreSQL refuses root; files stay root's |
 # | no env file | exit 0: the server stays down |
 set -eu
 : "${project:?the prelude sets project}"
@@ -35,4 +36,6 @@ export HINDSIGHT_API_DATABASE_URL="$database"
 export SSL_CERT_FILE="${SSL_CERT_FILE:-$ca_bundle}"
 export UV_PROJECT_ENVIRONMENT="${XDG_DATA_HOME:-$HOME/.local/share}/hindsight/venv"
 export UV_PYTHON_PREFERENCE=only-managed
-exec uv run --frozen --no-dev --project "$project" hindsight-api
+set -- uv run --frozen --no-dev --project "$project" hindsight-api
+[ "$(id -u)" != 0 ] || set -- unshare --user --map-user=65534 --map-group=65534 -- "$@"
+exec "$@"

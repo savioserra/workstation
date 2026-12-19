@@ -10,7 +10,7 @@
 # | 4 | writes delegate to workstation-switch; an uncaptured machine refuses; no driver fails closed |
 # | 5 | add/remove: grammar, report row, baseline refusal; hosts/local/machine.json settings edited, pruned, apply offered |
 # | 6 | init: placeholders filled from detection, set fields kept, a converged re-init byte-identical, cancel writes nothing |
-# | 6d | the memory dialog: off/local/remote recorded, a non-http(s) URL refused, skipped with the agent off, no local server for root |
+# | 6d | the memory dialog: off/local/remote recorded, the exposure asked with the network on, tailnet peers offered, a non-http(s) URL refused, skipped with the agent off; OpenCode on the tailnet |
 # | 8 | the write plane switches the resolved checkout only |
 # | 10 | theme: delegates to workstation-theme anywhere (args unchanged); no switcher fails closed naming the fix |
 set -eu
@@ -73,6 +73,8 @@ chmod +x "$stub_dir/workstation-switch"
 
 printf '#!/bin/sh\nexit 1\n' > "$stub_dir/whiptail"
 chmod +x "$stub_dir/whiptail"
+printf '#!/bin/sh\nexit 1\n' > "$stub_dir/tailscale"
+chmod +x "$stub_dir/tailscale"
 
 fail() { echo "$progname: FAIL: $*" >&2; exit 1; }
 expect_log() {
@@ -371,7 +373,8 @@ WORKSTATION_NO_APPLY=1 WORKSTATION_FLAKE=$sp "$shim" setup >/dev/null 2>&1 ||
 [ "$(q "$sp" '.settings.workstation.agent.memory | tojson')" = '{"enable":true,"mode":"remote","url":"http://memory.example:8888"}' ] ||
 	fail "setup must record the remote memory and its URL (got: $(q "$sp" '.settings.workstation.agent.memory | tojson'))"
 
-# 6d — the memory dialog: off, local, remote; a bad URL refused; skipped with the agent off
+# 6d — the memory dialog: off, local (+ the tailnet), remote (tailnet peers or a URL); a bad URL refused;
+# skipped with the agent off; a root user gets the local server too; OpenCode on the tailnet
 cat >"$stub_dir/whiptail" <<'STUB'
 #!/bin/sh
 kind=''
@@ -382,14 +385,25 @@ for a; do
 	case $a in --yesno|--menu|--msgbox|--inputbox|--checklist) kind=$a ;; esac
 	prev=$a
 done
+[ -z "${STUB_LOG:-}" ] || printf '%s %s\n' "$kind" "$*" >>"$STUB_LOG"
 case $kind in
 --msgbox) exit 0 ;;
---yesno) exit 1 ;;
+--yesno)
+	case $prompt in
+	*'Serve it'*) [ "${STUB_EXPOSE:-}" = 1 ] ;;
+	*'Serve OpenCode'*) [ "${STUB_OC:-}" = 1 ] ;;
+	*) exit 1 ;;
+	esac
+	exit
+	;;
 --checklist) printf '\n' >&2; exit 0 ;;
 --menu)
-	[ -z "${STUB_LOG:-}" ] || printf '%s\n' "$*" >>"$STUB_LOG"
-	[ -n "${STUB_MENU:-}" ] || exit 1
-	printf '%s\n' "$STUB_MENU" >&2
+	case $* in
+	*'on your tailnet'*) ans=${STUB_PEER:-} ;;
+	*) ans=${STUB_MENU:-} ;;
+	esac
+	[ -n "$ans" ] || exit 1
+	printf '%s\n' "$ans" >&2
 	exit 0
 	;;
 esac
@@ -399,9 +413,23 @@ case $prompt in
 esac
 STUB
 chmod +x "$stub_dir/whiptail"
+cat >"$stub_dir/tailscale" <<'STUB'
+#!/bin/sh
+[ -n "${STUB_TS:-}" ] || exit 1
+cat "$STUB_TS"
+STUB
+chmod +x "$stub_dir/tailscale"
+cat >"$root/ts.json" <<'JSON'
+{"Self":{"DNSName":"self.example.ts.net."},"Peer":{
+"a":{"DNSName":"srv.example.ts.net.","OS":"linux","Online":true},
+"b":{"DNSName":"phone.example.ts.net.","OS":"iOS","Online":true},
+"c":{"DNSName":"gone.example.ts.net.","OS":"linux","Online":false},
+"d":{"DNSName":"lap.example.ts.net.","OS":"macOS","Online":true}}}
+JSON
 mm=$root/memoryflake
 machine "$mm" '{"host":"memhost","user":"testuser","home":"/home/testuser","system":"x86_64-linux","settings":{"workstation":{"agent":{"memory":{"enable":true,"mode":"remote","url":"http://old.example:8888"}}}}}'
 mem() { q "$mm" '.settings.workstation.agent.memory // "absent" | tojson'; }
+oc() { q "$mm" '.settings.workstation.agent.opencode // "absent" | tojson'; }
 STUB_MENU=remote STUB_URL=https://new.example WORKSTATION_NO_APPLY=1 WORKSTATION_FLAKE=$mm "$shim" setup >/dev/null 2>&1 ||
 	fail 'setup with a remote memory must succeed'
 [ "$(mem)" = '{"enable":true,"mode":"remote","url":"https://new.example"}' ] || fail "setup must record the new memory URL (got: $(mem))"
@@ -410,23 +438,44 @@ STUB_MENU=remote STUB_URL=ftp://bad.example WORKSTATION_NO_APPLY=1 WORKSTATION_F
 [ "$rc" = 2 ] || fail "a memory URL without http(s) must exit 2 (got $rc)"
 grep -q 'http:// or https://' "$root/err" || fail 'the URL refusal must name the accepted schemes'
 [ "$(mem)" = '{"enable":true,"mode":"remote","url":"https://new.example"}' ] || fail "a refused URL must leave the memory untouched (got: $(mem))"
-STUB_MENU=local WORKSTATION_NO_APPLY=1 WORKSTATION_FLAKE=$mm "$shim" setup >/dev/null 2>&1 || fail 'setup with a local memory must succeed'
-[ "$(mem)" = '{"enable":true,"mode":"local"}' ] || fail "setup must record the local memory (got: $(mem))"
+: >"$root/menu.log"
+STUB_MENU=local STUB_EXPOSE=1 STUB_LOG=$root/menu.log WORKSTATION_NO_APPLY=1 WORKSTATION_FLAKE=$mm "$shim" setup >/dev/null 2>&1 ||
+	fail 'setup with a local memory must succeed'
+[ "$(mem)" = '{"enable":true,"mode":"local"}' ] || fail "the network off must record the local memory unexposed (got: $(mem))"
+grep -q -e '--yesno' "$root/menu.log" && fail 'the network off must ask neither the memory exposure nor OpenCode on the tailnet'
 STUB_MENU=off WORKSTATION_NO_APPLY=1 WORKSTATION_FLAKE=$mm "$shim" setup >/dev/null 2>&1 || fail 'setup with the memory off must succeed'
 [ "$(mem)" = '"absent"' ] || fail "memory off must return the member to its default (got: $(mem))"
-machine "$mm" '{"host":"memhost","user":"testuser","home":"/home/testuser","system":"x86_64-linux","settings":{"workstation":{"agent":{"enable":false}}}}'
-WORKSTATION_NO_APPLY=1 WORKSTATION_FLAKE=$mm "$shim" setup >/dev/null 2>&1 || fail 'setup with the agent off must not ask the memory'
+machine "$mm" '{"host":"memhost","user":"testuser","home":"/home/testuser","system":"x86_64-linux","settings":{"workstation":{"agent":{"enable":false},"network":{"enable":true}}}}'
+: >"$root/menu.log"
+STUB_LOG=$root/menu.log WORKSTATION_NO_APPLY=1 WORKSTATION_FLAKE=$mm "$shim" setup >/dev/null 2>&1 || fail 'setup with the agent off must not ask the memory'
 [ "$(mem)" = '"absent"' ] || fail "the agent off must leave the memory unset (got: $(mem))"
+grep -q -e 'Agent memory' -e 'Serve OpenCode' "$root/menu.log" && fail 'the agent off must ask neither the memory nor OpenCode on the tailnet'
 machine "$mm" '{"host":"memhost","user":"root","home":"/root","system":"x86_64-linux","settings":{}}'
-STUB_MENU=off STUB_LOG=$root/menu.log WORKSTATION_NO_APPLY=1 WORKSTATION_FLAKE=$mm "$shim" setup >/dev/null 2>&1 ||
-	fail 'setup for a root user must succeed'
-grep -q 'non-root' "$root/menu.log" || fail 'the root menu must say why the local server is absent'
-grep -q 'local a Hindsight server on this machine' "$root/menu.log" && fail 'the root menu must not offer the local server'
-rc=0
-STUB_MENU=local WORKSTATION_NO_APPLY=1 WORKSTATION_FLAKE=$mm "$shim" setup >/dev/null 2>"$root/err" || rc=$?
-[ "$rc" = 2 ] || fail "a local memory for a root user must exit 2 (got $rc)"
-grep -q 'non-root' "$root/err" || fail 'the root refusal must name the non-root requirement'
-[ "$(mem)" = '"absent"' ] || fail "a refused local memory must leave the memory unset (got: $(mem))"
+STUB_MENU=local WORKSTATION_NO_APPLY=1 WORKSTATION_FLAKE=$mm "$shim" setup >/dev/null 2>&1 || fail 'a local memory for a root user must succeed'
+[ "$(mem)" = '{"enable":true,"mode":"local"}' ] || fail "a root user must get the local memory (got: $(mem))"
+machine "$mm" '{"host":"memhost","user":"testuser","home":"/home/testuser","system":"x86_64-linux","settings":{"workstation":{"network":{"enable":true}}}}'
+: >"$root/menu.log"
+STUB_MENU=local STUB_EXPOSE=1 STUB_TS=$root/ts.json STUB_LOG=$root/menu.log WORKSTATION_NO_APPLY=1 WORKSTATION_FLAKE=$mm "$shim" setup >/dev/null 2>&1 ||
+	fail 'setup with an exposed local memory must succeed'
+[ "$(mem)" = '{"enable":true,"mode":"local","expose":true}' ] || fail "yes must record the exposed local memory (got: $(mem))"
+grep -q 'https://self.example.ts.net/hindsight' "$root/menu.log" || fail 'the exposure question must name this node'"'"'s tailnet address'
+STUB_MENU=local STUB_TS=$root/ts.json WORKSTATION_NO_APPLY=1 WORKSTATION_FLAKE=$mm "$shim" setup >/dev/null 2>&1 || fail 'setup with an unexposed local memory must succeed'
+[ "$(mem)" = '{"enable":true,"mode":"local"}' ] || fail "no must record the local memory unexposed (got: $(mem))"
+: >"$root/menu.log"
+STUB_MENU=remote STUB_PEER=srv.example.ts.net STUB_TS=$root/ts.json STUB_LOG=$root/menu.log WORKSTATION_NO_APPLY=1 WORKSTATION_FLAKE=$mm "$shim" setup >/dev/null 2>&1 ||
+	fail 'setup with a tailnet peer must succeed'
+[ "$(mem)" = '{"enable":true,"mode":"remote","url":"https://srv.example.ts.net/hindsight"}' ] || fail "a picked peer must record its /hindsight URL (got: $(mem))"
+grep -q 'lap.example.ts.net https://lap.example.ts.net/hindsight' "$root/menu.log" || fail 'the peer menu must list the online macOS peer'
+grep -q -e 'phone.example' -e 'gone.example' "$root/menu.log" && fail 'the peer menu must list online linux and macOS peers only'
+grep -q -e '--inputbox.*Hindsight' "$root/menu.log" && fail 'a picked peer must not ask the URL'
+STUB_MENU=remote STUB_PEER=other STUB_URL=https://x.example STUB_TS=$root/ts.json WORKSTATION_NO_APPLY=1 WORKSTATION_FLAKE=$mm "$shim" setup >/dev/null 2>&1 ||
+	fail 'setup with another URL must succeed'
+[ "$(mem)" = '{"enable":true,"mode":"remote","url":"https://x.example"}' ] || fail "other must record the typed URL (got: $(mem))"
+STUB_MENU=off STUB_OC=1 STUB_TS=$root/ts.json WORKSTATION_NO_APPLY=1 WORKSTATION_FLAKE=$mm "$shim" setup >/dev/null 2>&1 || fail 'setup with OpenCode on the tailnet must succeed'
+[ "$(oc)" = '{"expose":true}' ] || fail "yes must record OpenCode on the tailnet (got: $(oc))"
+STUB_MENU=off WORKSTATION_NO_APPLY=1 WORKSTATION_FLAKE=$mm "$shim" setup >/dev/null 2>&1 || fail 'setup with OpenCode off the tailnet must succeed'
+[ "$(oc)" = '"absent"' ] || fail "no must return OpenCode to its default (got: $(oc))"
+printf '#!/bin/sh\nexit 1\n' >"$stub_dir/tailscale"
 printf '#!/bin/sh\nexit 1\n' >"$stub_dir/whiptail"
 
 # 8

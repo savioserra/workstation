@@ -71,8 +71,20 @@ Hindsight long-term memory for OpenCode, `agent/memory`, off by default;
 | Choice | What runs | Operator step |
 | --- | --- | --- |
 | off | nothing | — |
-| local | a Hindsight server on 127.0.0.1:9077, data in `~/.pg0`; a non-root user (its embedded PostgreSQL refuses root) | the LLM for fact extraction in `~/.config/hindsight/llm.env` (`HINDSIGHT_API_LLM_PROVIDER`, `HINDSIGHT_API_LLM_API_KEY`, `HINDSIGHT_API_LLM_MODEL`), then `workstation apply` |
-| remote | the client only, pointed at the URL | the server itself |
+| local | a Hindsight server on 127.0.0.1:9077, data in `~/.pg0` | the LLM for fact extraction in `~/.config/hindsight/llm.env` (`HINDSIGHT_API_LLM_PROVIDER`, `HINDSIGHT_API_LLM_API_KEY`, `HINDSIGHT_API_LLM_MODEL`), then `workstation apply` |
+| local, served to the tailnet (network on) | the same, at `https://<node>.<tailnet>.ts.net/hindsight` for the other machines | the same |
+| remote | the client only, pointed at the URL; setup lists the tailnet's machines at `/hindsight` | the server itself |
+
+## OpenCode from a phone
+
+`workstation setup` (network on) asks to serve OpenCode to the tailnet:
+the background server stays up and answers at
+`https://<node>.<tailnet>.ts.net/`.
+
+| Step | Command |
+| --- | --- |
+| pair a phone (the OpenCode app scans the QR) or a browser | `opencode pair --url https://<node>.<tailnet>.ts.net` |
+| the server's address and state | `opencode service status` |
 
 ## Boundaries
 

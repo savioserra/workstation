@@ -3,6 +3,7 @@
 # | Mode | Server | Client |
 # | --- | --- | --- |
 # | local | `hindsight-server` on 127.0.0.1: a systemd user service (linux), a launchd agent (darwin) | the coding-agents plugin in OpenCode, `~/.hindsight/coding-agent.json` |
+# | local, `expose` | the same, served to the tailnet at `https://<node>.<tailnet>.ts.net/hindsight` (the network domain's `serve`) | the same |
 # | remote | the server at `url` | the same |
 # | Local server | Source |
 # | --- | --- |
@@ -33,7 +34,11 @@
 
       server = ws.script {
         name = "hindsight-server";
-        inputs = [ pkgs.uv ];
+        inputs = [
+          pkgs.coreutils
+          pkgs.uv
+        ]
+        ++ lib.optional pkgs.stdenv.hostPlatform.isLinux pkgs.util-linux;
         file = ./files/hindsight-server.sh;
         prelude = ''
           project=${./hindsight}
@@ -68,8 +73,13 @@
         url = lib.mkOption {
           type = lib.types.nullOr lib.types.str;
           default = null;
-          example = "http://memory.example:8888";
+          example = "https://server.example.ts.net/hindsight";
           description = "The remote Hindsight server; the `remote` mode needs it.";
+        };
+        expose = lib.mkOption {
+          type = lib.types.bool;
+          default = false;
+          description = "Serve the local server to the tailnet at `https://<node>.<tailnet>.ts.net/hindsight`, through the network domain.";
         };
       };
       config = lib.mkMerge [
@@ -80,8 +90,8 @@
               message = "workstation.agent.memory.url: the remote mode needs the server URL (workstation setup asks it)";
             }
             {
-              assertion = !local || config.home.username != "root";
-              message = "workstation.agent.memory: the local server's embedded PostgreSQL refuses root — choose remote (workstation setup)";
+              assertion = !cfg.expose || (local && config.workstation.network.enable);
+              message = "workstation.agent.memory.expose: serves the local server through the network domain — mode local and `workstation add network`";
             }
           ];
 
@@ -92,6 +102,15 @@
             autoUpdate = false;
           };
         }
+
+        (lib.mkIf (local && cfg.expose) (
+          ws.whenOn "network" {
+            workstation.network.serve.hindsight = {
+              path = "/hindsight";
+              target = "http://127.0.0.1:${toString port}";
+            };
+          }
+        ))
 
         (lib.mkIf (local && !isDarwin) {
           systemd.user.services.hindsight-server = {
