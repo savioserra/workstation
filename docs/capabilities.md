@@ -29,6 +29,7 @@ owning the state it touches, inside its capability gate. The run order
 and the failure handling: `nix/lib/switch.nix`.
 
 - `teardown`: the undo of a capability's activation state (units, clones, copied trees), declared beside its setup hook, idempotent.
+- A teardown names its `owner` (a capability path) and optionally a `key` (the identity of the state it undoes); it runs when the incoming generation has the owner off, or carries no teardown of that owner with the key. The name is a label: a rename never runs one.
 - A teardown ships before its capability leaves: only a generation that carries it can run it.
 - A teardown removes only what its capability's activation created; operator data stays.
 - `activate`: what a switch leaves consistent with the incoming generation (smokes, reloads, restarts); a server holding live sessions keeps them — the routine reports or defers, never kills them.

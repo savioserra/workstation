@@ -27,9 +27,12 @@
     in
     {
       config = ws.whenOn "agent" {
-        workstation.routines.teardown.hermesUninstall = ''
-          ${uninstall}/bin/workstation-hermes-uninstall
-        '';
+        workstation.routines.teardown.hermesUninstall = {
+          owner = "agent";
+          body = ''
+            ${uninstall}/bin/workstation-hermes-uninstall
+          '';
+        };
       };
     };
 }

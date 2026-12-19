@@ -17,7 +17,11 @@
   ];
   workstation.foundation.shell.extras = "stty -ixon";
   # the routine fixture both generations carry: a teardown no switch runs
-  workstation.routines.teardown.e2eKept = ''
-    mkdir -p "$HOME/.cache" && echo "teardown e2eKept" >>"$HOME/.cache/e2e-routines.log"
-  '';
+  # (its owner stays on)
+  workstation.routines.teardown.e2eKept = {
+    owner = "editor";
+    body = ''
+      mkdir -p "$HOME/.cache" && echo "teardown e2eKept" >>"$HOME/.cache/e2e-routines.log"
+    '';
+  };
 }

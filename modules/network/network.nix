@@ -3,7 +3,7 @@
 # services.tailscale, following the operator home's workstation.network.enable.
 # | Surface | Owner |
 # | --- | --- |
-# | `workstation.network.serve.<name>` | HTTPS paths on this node's tailnet name (files/tailscale-serve.sh): set each activation, removed by the routine `teardown.tailscaleServe<Name>` |
+# | `workstation.network.serve.<name>` | HTTPS paths on this node's tailnet name (files/tailscale-serve.sh): set each activation, removed by the routine `teardown.tailscaleServe<Name>` when the network leaves or the entry's path or target moves |
 { wsLib, ... }:
 let
   systemPlane =
@@ -108,7 +108,13 @@ in
             [ "writeBoundary" ] ++ lib.optional pkgs.stdenv.hostPlatform.isLinux "ensure-tailscaled"
           ) (lib.concatMapStrings (serveCall "on") (lib.attrValues serves));
           workstation.routines.teardown = lib.mapAttrs' (
-            name: entry: lib.nameValuePair (routineName name) (serveCall "off" entry)
+            name: entry:
+            lib.nameValuePair (routineName name) {
+              owner = "network";
+              # a moved path or target runs the old entry's off
+              key = "serve ${entry.path} ${entry.target}";
+              body = serveCall "off" entry;
+            }
           ) serves;
         })
         (lib.mkIf (on && pkgs.stdenv.hostPlatform.isLinux) {

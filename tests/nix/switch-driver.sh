@@ -16,7 +16,7 @@
 # | 11 | system apply, the rebuild fails | the failure reaches the caller |
 # | 12 | system apply | the detached runner waits, relays the receipt, exits with the switch's code |
 # | 13 | a flake ref with quotes and spaces | reaches the rebuild verbatim |
-# | 14 | apply | the outgoing teardowns the incoming tree lacks run before the activation; the incoming activate routines after the receipt; a failed activate routine reports, the switch stands |
+# | 14 | apply | the outgoing teardowns whose owner the incoming manifest has off run before the activation; a renamed teardown and a key kept under another name do not run; the incoming activate routines after the receipt; a failed activate routine reports, the switch stands |
 # | 15 | apply, a teardown fails | the switch stops before the activation, names the override; WORKSTATION_SKIP_TEARDOWN=1 switches |
 # | 16 | apply, the incoming generation carries no routine tree | no teardown runs, the switch proceeds |
 # | 17 | rollback | the previous generation's tree decides the teardowns, before its activation; its activate routines run |
@@ -24,6 +24,9 @@
 # | 19 | system rollback | the previous system generation's tree decides the teardowns, before the rebuild |
 # | 20 | rollback, a PATH without awk | the previous generation resolves, its activate routines run |
 # | 21 | rollback, no previous generation | stops before any teardown or activation |
+# | 22 | apply, the owner turns off | its teardowns run, renamed or not |
+# | 23 | apply, a key moves under its owner | the keyed teardown runs, the owner's others do not |
+# | 24 | apply, the incoming generation carries no manifest | no teardown runs, the skip reports, the switch proceeds |
 set -eu
 
 nohome=$1
@@ -44,7 +47,8 @@ g() {
 # fresh — a committed checkout, its machine file, a home profile at
 # generation 3 over generation 2 and a system profile at 7 over 6; every
 # generation carries the incoming routine tree (teardown: kept, broken;
-# activate: probe, broken)
+# activate: probe, broken; the manifest: owners kept, fragile and net on,
+# the served key under another name)
 fresh() {
 	rm -rf "${work:?}/co" "${work:?}/state" "${work:?}/gen" "${work:?}/gen2" "${work:?}/home" "${work:?}/origin.git" "${work:?}/other" "${work:?}/sys" "${work:?}/incoming"
 	mkdir -p "$work/co/hosts/local" "$work/gen" "$work/gen2" "$work/bin" "$work/home" "$work/state/nix/profiles" \
@@ -54,6 +58,7 @@ fresh() {
 		chmod +x "$work/incoming/$r"
 	done
 	printf '#!/bin/sh\nexit 1\n' >"$work/incoming/activate/broken"
+	incoming_manifest '["kept","fragile","net"]' '"serve /a http://a"' '"k"'
 	chmod +x "$work/incoming/activate/broken"
 	ln -s "$work/incoming" "$work/gen/workstation-routines"
 	ln -s "$work/incoming" "$work/gen2/workstation-routines"
@@ -99,6 +104,13 @@ EOF
 	printf '#!/bin/sh\necho "REBUILD: $*" >>"%s"\n' "$work/log" >"$work/bin/nixos-rebuild"
 	chmod +x "$work/bin/nixos-rebuild"
 	: >"$work/log"
+}
+
+# incoming_manifest <on json> <servedAgain key json> <broken key json> —
+# the incoming generation's manifest
+incoming_manifest() {
+	printf '{"on":%s,"teardown":{"kept":{"owner":"kept","key":null},"servedAgain":{"owner":"net","key":%s},"broken":{"owner":"fragile","key":%s}}}\n' \
+		"$1" "$2" "$3" >"$work/incoming/manifest.json"
 }
 
 # with_origin — a bare origin at the checkout's commit, then one commit ahead
@@ -265,7 +277,9 @@ stub ok "$linux_keys"
 drive "$stale" apply
 [ "$rc" = 0 ] || fail "14: apply with routines must succeed (rc $rc)"
 logged '^ROUTINE: teardown-gone$' || fail '14: an outgoing teardown the incoming tree lacks must run'
-! logged '^ROUTINE: teardown-kept$' || fail '14: an outgoing teardown the incoming tree keeps must not run'
+! logged '^ROUTINE: teardown-kept$' || fail '14: an outgoing teardown whose owner stays on must not run'
+! logged '^ROUTINE: teardown-renamed$' || fail '14: a teardown the incoming tree lacks by name, its owner on, must not run'
+! logged '^ROUTINE: teardown-served$' || fail '14: a keyed teardown whose key the incoming owner keeps under another name must not run'
 [ "$(line '^ROUTINE: teardown-gone$')" -lt "$(line '^activate-ran$')" ] ||
 	fail '14: the teardowns must run before the activation'
 logged '^ROUTINE: activate-incoming$' || fail '14: the incoming activate routines must run'
@@ -278,7 +292,7 @@ grep -q 'generation 3 applied' "$work/state/workstation/switch.log" || fail '14:
 # 15
 fresh
 stub ok "$linux_keys"
-rm "$work/incoming/teardown/broken"
+incoming_manifest '["kept","fragile","net"]' '"serve /a http://a"' '"k2"'
 drive "$stale" apply
 [ "$rc" = 1 ] || fail "15: a failed teardown must stop the switch with rc 1 (rc $rc)"
 ! logged '^activate-ran$' || fail '15: a failed teardown must stop before the activation'
@@ -352,5 +366,37 @@ drive "$stale" rollback
 ! logged '^ROUTINE: ' || fail '21: a stopped rollback must run no routine'
 ! logged '^NIX-ENV: --profile .* --rollback' || fail '21: a stopped rollback must leave the profile'
 grep -q 'nothing to roll back to' "$work/err" || fail '21: the stop must say so'
+
+# 22
+fresh
+stub ok "$linux_keys"
+incoming_manifest '["fragile","net"]' '"serve /a http://a"' '"k"'
+drive "$stale" apply
+[ "$rc" = 0 ] || fail "22: apply with an owner turned off must succeed (rc $rc)"
+logged '^ROUTINE: teardown-kept$' || fail '22: a teardown whose owner turns off must run'
+logged '^ROUTINE: teardown-renamed$' || fail '22: every teardown of an owner turned off must run'
+! logged '^ROUTINE: teardown-served$' || fail '22: a teardown of an owner still on must not run'
+
+# 23
+fresh
+stub ok "$linux_keys"
+incoming_manifest '["kept","fragile","net"]' '"serve /b http://a"' '"k"'
+drive "$stale" apply
+[ "$rc" = 0 ] || fail "23: apply with a moved key must succeed (rc $rc)"
+logged '^ROUTINE: teardown-served$' || fail '23: a keyed teardown whose key moved must run'
+[ "$(line '^ROUTINE: teardown-served$')" -lt "$(line '^activate-ran$')" ] ||
+	fail '23: the keyed teardown must run before the activation'
+! logged '^ROUTINE: teardown-kept$' || fail '23: an unkeyed teardown of an owner still on must not run'
+
+# 24
+fresh
+stub ok "$linux_keys"
+rm "$work/incoming/manifest.json"
+drive "$stale" apply
+[ "$rc" = 0 ] || fail "24: apply into a generation without a manifest must succeed (rc $rc)"
+! logged '^ROUTINE: teardown' || fail '24: no teardown may run without the incoming manifest'
+grep -q 'routine gone (teardown) skipped — a generation carries no routine manifest' "$work/out" ||
+	fail '24: the skipped teardowns must report'
+logged '^activate-ran$' || fail '24: the switch must proceed'
 
 printf 'switch-driver.sh: OK (plane guards, the flake keys, the baked keys, update over origin, failed build, the system runner, the routines)\n'

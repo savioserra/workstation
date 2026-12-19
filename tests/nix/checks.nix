@@ -80,7 +80,9 @@ in
   switch-driver =
     let
       # the outgoing routine tree both gate drivers carry: each routine
-      # logs beside the gate's home; `broken` fails
+      # logs beside the gate's home; `broken` fails; the manifest gives
+      # each teardown its owner and key (tests/nix/switch-driver.sh writes
+      # the incoming one per case)
       probe =
         name:
         pkgs.writeShellScript "workstation-check-routine-${name}" ''
@@ -91,8 +93,43 @@ in
         ln -s ${probe "activate-outgoing"} $out/activate/probe
         ln -s ${probe "teardown-gone"} $out/teardown/gone
         ln -s ${probe "teardown-kept"} $out/teardown/kept
+        ln -s ${probe "teardown-renamed"} $out/teardown/renamed
+        ln -s ${probe "teardown-served"} $out/teardown/served
         ln -s ${pkgs.writeShellScript "workstation-check-routine-broken" "exit 1"} $out/teardown/broken
+        cp ${manifest} $out/manifest.json
       '';
+      manifest = pkgs.writeText "workstation-check-switch-driver-manifest.json" (
+        builtins.toJSON {
+          on = [
+            "gone"
+            "kept"
+            "fragile"
+            "net"
+          ];
+          teardown = {
+            gone = {
+              owner = "gone";
+              key = null;
+            };
+            kept = {
+              owner = "kept";
+              key = null;
+            };
+            renamed = {
+              owner = "kept";
+              key = null;
+            };
+            served = {
+              owner = "net";
+              key = "serve /a http://a";
+            };
+            broken = {
+              owner = "fragile";
+              key = "k";
+            };
+          };
+        }
+      );
       driver =
         homeAttr:
         import ../../nix/lib/switch.nix {

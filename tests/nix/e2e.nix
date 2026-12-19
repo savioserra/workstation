@@ -366,7 +366,7 @@ writeShellScriptBin "workstation-e2e" ''
   grep -qx "teardown e2eGone ${activation}" "$routines_log" \
     || fail "routines on the switch" "the e2eGone teardown did not run against the live boot generation: $(head -n 1 "$routines_log")"
   grep -q '^teardown e2eKept' "$routines_log" \
-    && fail "routines on the switch" "the e2eKept teardown ran though the incoming generation keeps it"
+    && fail "routines on the switch" "the e2eKept teardown ran though its owner stays on"
   grep -qx 'activate minus-go' "$routines_log" \
     || fail "routines on the switch" "the incoming generation's activate routine did not run"
   grep -qx 'activate boot' "$routines_log" \
@@ -438,7 +438,7 @@ writeShellScriptBin "workstation-e2e" ''
   grep -qx 'activate minus-go' "$routines_log" \
     && fail "rollback lane" "the outgoing generation's activate routine ran"
   grep -q '^teardown' "$routines_log" \
-    && fail "rollback lane" "a teardown ran though the rolled-back generation carries every outgoing name"
+    && fail "rollback lane" "a teardown ran though the rolled-back generation keeps every outgoing owner on"
   pass "rollback lane (the previous generation, its activate routine)"
 
   echo "workstation-e2e: OK"

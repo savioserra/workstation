@@ -6,7 +6,7 @@
 # (`workstation-routines`), read before its activation.
 # | Step | Routines |
 # | --- | --- |
-# | build, then teardown | the outgoing teardowns the incoming tree lacks; a failure stops the switch |
+# | build, then teardown | the outgoing teardowns whose owner the incoming manifest has off, or whose key it lacks under that owner; a failure stops the switch |
 # | activation, receipt, then activate | the incoming activate routines; a failure reports |
 {
   lib,
@@ -22,9 +22,20 @@ let
 
   runRoutines = ''
     outgoing=${if routines == null then "" else routines}
+    # teardown_due <incoming manifest> <name> — the outgoing teardown's owner
+    # is off in the incoming generation, or its key is absent among the
+    # owner's incoming teardowns; the name alone never decides
+    teardown_due() {
+      jq -e -n --slurpfile out "$outgoing/manifest.json" --slurpfile in "$1" --arg n "$2" '
+        $out[0].teardown[$n] as $t
+        | ($in[0].on | index($t.owner)) == null
+          or ($t.key != null
+              and ([$in[0].teardown[] | select(.owner == $t.owner and .key == $t.key)] | length) == 0)
+      ' >/dev/null
+    }
     # run_teardown <incoming tree> — before the incoming activation: the
-    # outgoing teardowns the incoming tree lacks; a failure stops the switch;
-    # an incoming generation without a tree runs none
+    # outgoing teardowns due against the incoming manifest; a failure stops
+    # the switch; an incoming generation without a tree or a manifest runs none
     run_teardown() {
       [ -n "$outgoing" ] && [ -d "$outgoing/teardown" ] || return 0
       for r in "$outgoing/teardown"/*; do
@@ -34,7 +45,9 @@ let
           echo "workstation-switch: routine $rname (teardown) skipped — WORKSTATION_SKIP_TEARDOWN"
         elif [ -z "$1" ] || [ ! -d "$1/teardown" ]; then
           echo "workstation-switch: routine $rname (teardown) skipped — the incoming generation carries no routine tree"
-        elif [ ! -e "$1/teardown/$rname" ]; then
+        elif [ ! -r "$1/manifest.json" ] || [ ! -r "$outgoing/manifest.json" ]; then
+          echo "workstation-switch: routine $rname (teardown) skipped — a generation carries no routine manifest"
+        elif teardown_due "$1/manifest.json" "$rname"; then
           echo "workstation-switch: routine $rname (teardown)"
           if ! as_invoker "$r"; then
             echo "workstation-switch: routine $rname (teardown) FAILED — the switch stops before the activation; fix it and re-apply, or skip the teardowns: WORKSTATION_SKIP_TEARDOWN=1 workstation <verb>" >&2

@@ -29,7 +29,7 @@ description: "Use when changing the workstation repository: the nix flake, a cap
 | The machine: identity + `settings` (a home-manager option tree), the `machine-files` input | `hosts/template/machine.json`, `hosts/local/` (gitignored), `nix/lib/machine.nix` |
 | Reads: pure evals over `workstation.report.<verb>` | `nix/report.nix`; `workstation status`, `workstation selected`, `workstation capabilities <domain>` |
 | Writes: the generation's switch driver, the `switch.log` receipt | `nix/lib/switch.nix` |
-| Routines: outgoing teardowns the incoming generation lacks before the activation, incoming activates after | `nix/modules/routines-home.nix`, `routines-system.nix` |
+| Routines: outgoing teardowns whose owner the incoming generation has off, or whose key it lacks, before the activation; incoming activates after | `nix/modules/routines-home.nix`, `routines-system.nix` |
 | The launcher: POSIX sh, checkout resolution, verb dispatch, init/setup dialogs | `bin/workstation` |
 
 ## Domain anatomy
