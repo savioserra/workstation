@@ -62,7 +62,9 @@ description: "Use when changing the workstation repository: the nix flake, a cap
 | A server holding live sessions | `Unit.X-SwitchMethod = "keep-old"`: a switch leaves it running |
 | An HTTPS path on the tailnet | `workstation.network.serve.<name> = { path; target; }` under `ws.whenOn "network"`; the network domain owns the activation and the teardown |
 | State created outside the file plane | a teardown routine beside its setup, idempotent, landed before the capability can leave |
-| A version nixpkgs lacks | an inline pin in the owning module; a python environment through a `uv.lock` |
+| A version nixpkgs lacks | an inline pin in the owning module |
+| A tool environment synced at run time | the member's own `mise.toml` + `mise.lock` (a python environment adds its `uv.lock`), run with the user's global mise config out of scope |
+| A development tool | the root `mise.toml` + `mise.lock`; a step of the loop as a mise task |
 | A machine-level choice | a whiptail step in `bin/workstation` init/setup, persisted under `settings` |
 | A conditional part of a module | `lib.mkMerge [ … (lib.mkIf cond { … }) ]`, never `//` on module config |
 

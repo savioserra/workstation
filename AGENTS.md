@@ -27,7 +27,9 @@ Read the nearest scoped `AGENTS.md` and follow the owning reference:
 - `workstation` is the sole public lifecycle interface (apply / rollback / update / sync / init / add / remove); the staged write-plane driver it execs is internal, never user-facing.
 - Keep domains self-contained: a domain declares its own options; it contributes to another only through an option that domain declares, guarded by its enable; no cross-domain imports.
 - Payload stays data: Lua appears only as deployed editor data read as bytes, never executed.
-- Tools come from the one nixpkgs input (`nixos-unstable`, the lock is the version surface), or an inline pin where nixpkgs lacks coverage (documented in the owning module). No unpinned downloads, no `sudo`, no OS-package-manager installation of managed tools.
+- Deployed tools come from the one nixpkgs input (`nixos-unstable`, the lock is the version surface), or an inline pin where nixpkgs lacks coverage (documented in the owning module); the battery's gate tools come from the same lock.
+- Development tooling and tool environments come from mise: a `mise.toml` with its `mise.lock` (versions, per-platform checksums) — the repo root for working on the repo (`mise tasks` lists the loop), a member's own directory for an environment it syncs at run time.
+- No unpinned downloads, no `sudo`, no OS-package-manager installation of managed tools.
 - Keep language composition in the Neovim profile. Go is an editor toolchain here (no root Go CLI, no services, no Makefiles).
 - Never commit generated plugin/Mason/parser/cache/session/history state or secret values. Secret-reference/vault work requires explicit user `/skill:secrets` invocation; authentication stays user-owned.
 - The repo is user-agnostic: anyone sets up their own fleet from it. Nothing true of one setup only enters the tracked tree — host or node names, users, home or checkout folders, install paths, tailnet names, the set of machines. Each comes from the machine files, the environment (`$HOME`, XDG, `id -un`), `tailscale status --json` at run time, or a setup dialog.
