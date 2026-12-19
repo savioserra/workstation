@@ -633,8 +633,9 @@ init | setup)
 	capture_field user 'operator user' "$user"
 	capture_field home 'home directory' "$home_dir"
 	capture_field vault '1Password vault for secret references' "$vault"
-	if [ -z "$(jqx -r '.system // ""' "$machine")" ]; then
+	if [ "$(jqx -r '.system // ""' "$machine")" != "$system" ]; then
 		machine_edit '.system = $s' --arg s "$system"
+		changed=1
 	fi
 	if [ "$(jqx -r '.checkout // ""' "$machine")" != "$flake" ]; then
 		machine_edit '.checkout = $c' --arg c "$flake"

@@ -9,7 +9,7 @@
 # | 3 | resolution: --flake > $WORKSTATION_FLAKE > the enclosing checkout > the staged snapshot; none fails closed |
 # | 4 | writes delegate to workstation-switch; an uncaptured machine refuses; no driver fails closed |
 # | 5 | add/remove: grammar, report row, baseline refusal; hosts/local/machine.json settings edited, pruned, apply offered |
-# | 6 | init: placeholders filled from detection, set fields kept, a converged re-init byte-identical, cancel writes nothing |
+# | 6 | init/setup: placeholders filled from detection, set fields kept, the detected system reconciled, convergence byte-identical, cancel writes nothing |
 # | 6d | the memory dialog: off/local/remote recorded, the exposure asked with the network on, tailnet peers offered, a non-http(s) URL refused, skipped with the agent off; OpenCode on the tailnet; Orca on the machine |
 # | 8 | the write plane switches the resolved checkout only |
 # | 10 | theme: delegates to workstation-theme anywhere (args unchanged); no switcher fails closed naming the fix |
@@ -244,8 +244,73 @@ cmp -s "$root/init-before" "$init/hosts/local/machine.json" || fail 'a converged
 machine "$init" '{"host":"myhost","user":"TEMPLATE","home":"/home/TEMPLATE","system":"aarch64-linux","settings":{}}'
 WORKSTATION_NO_APPLY=1 WORKSTATION_FLAKE=$init "$shim" init >/dev/null || fail 'init on a half-captured machine must succeed'
 [ "$(q "$init" .host)" = myhost ] || fail 'init must keep the operator host'
-[ "$(q "$init" .system)" = aarch64-linux ] || fail 'init must keep the operator system'
 [ "$(q "$init" .user)" != TEMPLATE ] || fail 'init must fill the placeholder user'
+
+cat >"$stub_dir/whiptail" <<'STUB'
+#!/bin/sh
+kind=''
+def=''
+prev=''
+for a; do
+	case $prev in --default-item) def=$a ;; esac
+	case $a in --yesno|--menu|--msgbox|--inputbox|--checklist) kind=$a ;; esac
+	prev=$a
+done
+case $kind in
+--msgbox) exit 0 ;;
+--yesno) exit 1 ;;
+--checklist) printf '\n' >&2; exit 0 ;;
+--menu) printf '%s\n' "$def" >&2; exit 0 ;;
+--inputbox) printf '%s\n' "$a" >&2; exit 0 ;;
+esac
+exit 1
+STUB
+cat >"$stub_dir/uname" <<'STUB'
+#!/bin/sh
+case $1 in
+-s) printf '%s\n' "$STUB_UNAME_S" ;;
+-m) printf '%s\n' "$STUB_UNAME_M" ;;
+*) exec /usr/bin/uname "$@" ;;
+esac
+STUB
+chmod +x "$stub_dir/uname"
+for platform in 'Darwin arm64 aarch64-darwin' 'Linux aarch64 aarch64-linux'; do
+	# shellcheck disable=SC2086 # split the table row into its three fields
+	set -- $platform
+	kernel=$1
+	machine_arch=$2
+	detected_system=$3
+	for verb in init setup; do
+		pf=$root/platform-$kernel-$verb
+		# shellcheck disable=SC2016 # the jq program references its bound variable
+		fixture=$("$jq" -nc --arg checkout "$pf" '{host:"capturedhost",user:"captureduser",home:"/home/captureduser",vault:"Ops",system:"x86_64-linux",leg:"home",checkout:$checkout,settings:{workstation:{foundation:{shell:{extras:"stty -ixon"}}}}}')
+		if [ "$verb" = init ]; then
+			mkdir -p "$pf/hosts/template"
+			printf '%s\n' "$fixture" >"$pf/hosts/template/machine.json"
+		else
+			machine "$pf" "$fixture"
+		fi
+		out=$(STUB_UNAME_S=$kernel STUB_UNAME_M=$machine_arch WORKSTATION_NO_APPLY=1 WORKSTATION_FLAKE=$pf "$shim" "$verb") ||
+			fail "$verb must reconcile the detected $detected_system system"
+		[ "$(q "$pf" .system)" = "$detected_system" ] || fail "$verb must replace the stale system with $detected_system"
+		[ "$(q "$pf" .host)" = capturedhost ] || fail "$verb must keep the captured host"
+		[ "$(q "$pf" .user)" = captureduser ] || fail "$verb must keep the captured user"
+		[ "$(q "$pf" .home)" = /home/captureduser ] || fail "$verb must keep the captured home"
+		[ "$(q "$pf" .settings.workstation.foundation.shell.extras)" = 'stty -ixon' ] || fail "$verb must keep unrelated settings"
+		if [ "$verb" = init ]; then
+			printf '%s' "$out" | grep -q 'machine captured' || fail 'a system-only init correction must report the capture'
+		fi
+		cp "$pf/hosts/local/machine.json" "$root/platform-before"
+		out=$(STUB_UNAME_S=$kernel STUB_UNAME_M=$machine_arch WORKSTATION_NO_APPLY=1 WORKSTATION_FLAKE=$pf "$shim" "$verb") ||
+			fail "$verb with a matching $detected_system system must succeed"
+		[ "$(q "$pf" .system)" = "$detected_system" ] || fail "$verb must keep a matching system"
+		cmp -s "$root/platform-before" "$pf/hosts/local/machine.json" || fail "$verb with a matching system must converge byte-identically"
+		if [ "$verb" = init ]; then
+			printf '%s' "$out" | grep -q 'already captured' || fail 'a matching-system re-init must be a no-op'
+		fi
+	done
+done
+rm -f "$stub_dir/uname"
 machine "$init" "$template"
 cp "$init/hosts/local/machine.json" "$root/init-before"
 printf '#!/bin/sh\nexit 1\n' >"$stub_dir/whiptail"
