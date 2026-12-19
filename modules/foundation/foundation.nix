@@ -35,7 +35,7 @@
 
           # the profile's bin ahead of the user-local bin: a tool the generation
           # declares wins over a same-named binary in ~/.local/bin; the
-          # generation's own links there (nvim, hermes) name nothing in the profile
+          # generation's own links there (nvim) name nothing in the profile
           home.sessionPath = [
             "${config.home.profileDirectory}/bin"
             "$HOME/.local/bin"
