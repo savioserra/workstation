@@ -1,6 +1,10 @@
 # The languages domain: the members are the granularity; the domain owns the
 # mise plane — the global config (the members' pins merge into its [tools]
-# table) and the cd activation; a pinned tool installs on first use.
+# table) and the activation; a pinned tool installs on first use.
+# | Shell | Activation |
+# | --- | --- |
+# | interactive bash, zsh | the cd hook (`mise activate`), after the direnv hook |
+# | login bash, zsh (`bash -lc`, a login session, the processes it starts) | mise's shims on PATH: each tool resolved for the directory it runs in |
 { wsLib, ... }:
 {
   imports = [
@@ -49,6 +53,12 @@
         '';
         programs.zsh.initContent = lib.mkOrder 1990 ''
           eval "$(${mise} activate zsh)"
+        '';
+        programs.bash.profileExtra = ''
+          eval "$(${mise} activate bash --shims)"
+        '';
+        programs.zsh.profileExtra = ''
+          eval "$(${mise} activate zsh --shims)"
         '';
       };
     };
