@@ -666,28 +666,78 @@ init | setup)
 			exit 0
 		fi
 	fi
-	key="$(jqx -r .user "$machine")@$(jqx -r .host "$machine")"
-	case "$(uname -s)" in
+	keys=$(nix_eval "$ref#workstation.keys") || die 'init: workstation.keys could not be read' 1
+	home_key=$(printf '%s' "$keys" | jqx -r '.home // ""')
+	system_key=$(printf '%s' "$keys" | jqx -r '.system // ""')
+	platform=$(uname -s)
+	case $platform in
+	Darwin) leg=darwin ;;
+	*) leg=$(jqx -r '.leg // ""' "$machine") ;;
+	esac
+	case $leg in
+	home)
+		[ -n "$home_key" ] || die 'init: workstation.keys has no home key for the first activation' 1
+		;;
+	darwin | nixos | wsl)
+		[ -n "$system_key" ] || die 'init: workstation.keys has no system key for the first activation' 1
+		if [ "$(id -u)" != 0 ]; then
+			command -v sudo >/dev/null 2>&1 || die 'init: sudo is required for the first system switch' 1
+		fi
+		;;
+	*) die "init: unsupported leg '$leg' (expected home, nixos or wsl)" 1 ;;
+	esac
+	# privileged_rebuild <absolute-rebuild> <args...> — one elevation boundary
+	# for both system platforms; the build has already finished as the invoker
+	privileged_rebuild() {
+		if [ "$(id -u)" = 0 ]; then
+			env NIX_CONFIG="extra-experimental-features = nix-command flakes" "$@"
+		else
+			sudo env NIX_CONFIG="extra-experimental-features = nix-command flakes" "$@"
+		fi
+	}
+	next=
+	case $platform in
 	Darwin)
-		printf 'workstation: first activation (darwin plane, %s) ...\n' "$key"
+		printf 'workstation: first activation (darwin plane, %s) ...\n' "$system_key"
 		drv=$(nix --extra-experimental-features 'nix-command flakes' \
 			build --no-link --print-out-paths --inputs-from "$flake" \
-			nix-darwin#darwin-rebuild)
-		sudo env NIX_CONFIG="extra-experimental-features = nix-command flakes" \
-			"$drv/bin/darwin-rebuild" switch --flake "$ref#$key" \
-			${mdir:+--override-input machine-files "path:$mdir"} ||
+			nix-darwin#darwin-rebuild) || die 'init: the first darwin build failed' 1
+		privileged_rebuild "$drv/bin/darwin-rebuild" switch --flake "$ref#$system_key" \
+			--override-input machine-files "path:$mdir" ||
 			die 'init: the first darwin switch failed' 1
-		join_step
-		printf 'workstation: applied — every later update is: workstation apply --system\n'
-		exit 0
+		next='workstation apply --system'
+		;;
+	*)
+		case $leg in
+		home)
+			printf 'workstation: first activation (home plane, %s) ...\n' "$home_key"
+			store_path=$(nixf build --no-link --print-out-paths \
+				"$ref#homeConfigurations.\"$home_key\".activationPackage") ||
+				die 'init: the first home build failed' 1
+			"$store_path/activate" || die 'init: the first home activation failed' 1
+			next='workstation apply'
+			;;
+		nixos | wsl)
+			rebuild=$(command -v nixos-rebuild 2>/dev/null) || rebuild=
+			[ -n "$rebuild" ] || die 'init: nixos-rebuild is required for the first system switch' 1
+			case $rebuild in
+			/*) ;;
+			*) die 'init: nixos-rebuild did not resolve to an absolute path' 1 ;;
+			esac
+			printf 'workstation: first activation (system plane, %s) ...\n' "$system_key"
+			nixf build --no-link --print-out-paths \
+				"$ref#nixosConfigurations.\"$system_key\".config.system.build.toplevel" >/dev/null ||
+				die 'init: the first system build failed' 1
+			privileged_rebuild "$rebuild" switch --flake "$ref#$system_key" \
+				--override-input machine-files "path:$mdir" ||
+				die 'init: the first system switch failed' 1
+			next='workstation apply --system'
+			;;
+		esac
 		;;
 	esac
-	printf 'workstation: first activation (home plane, %s) ...\n' "$key"
-	store_path=$(nixf build --no-link --print-out-paths \
-		"$ref#homeConfigurations.\"$key\".activationPackage")
-	"$store_path/activate"
 	join_step
-	printf 'workstation: applied — every later update is: workstation apply\n'
+	printf 'workstation: applied — every later update is: %s\n' "$next"
 	;;
 join)
 	orca_join "$@"

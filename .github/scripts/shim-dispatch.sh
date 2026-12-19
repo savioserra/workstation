@@ -34,9 +34,42 @@ mkdir -p "$stub_dir"
 cat >"$stub_dir/nix" <<STUB
 #!/bin/sh
 printf '%s\n' "\$*" >> '$root/stub.log'
+machine_dir=''
+prev1=''
+prev2=''
+for a; do
+  if [ "\$prev2" = --override-input ] && [ "\$prev1" = machine-files ]; then
+    machine_dir=\${a#path:}
+  fi
+  prev2=\$prev1
+  prev1=\$a
+done
 case "\$*" in
+  *"workstation.keys"*)
+    [ "\${STUB_KEYS_FAIL:-}" != 1 ] || { printf 'stub nix: keys eval failed\n' >&2; exit 1; }
+    [ -n "\${STUB_KEYS_JSON:-}" ] || { printf 'stub nix: no keys answer\n' >&2; exit 1; }
+    printf '%s\n' "\$STUB_KEYS_JSON"
+    exit 0
+    ;;
+  *"config.system.build.toplevel"*)
+    [ -n "\$machine_dir" ] || { printf 'stub nix: system build has no machine-files override\n' >&2; exit 1; }
+    [ -n "\${STUB_EXPECT_MODULE:-}" ] || { printf 'stub nix: no expected system module marker\n' >&2; exit 1; }
+    grep -Fq "\$STUB_EXPECT_MODULE" "\$machine_dir/nixos.nix" || {
+      printf 'stub nix: system build did not receive the fixture module\n' >&2
+      exit 1
+    }
+    printf 'system-module-consumed=%s\n' "\$STUB_EXPECT_MODULE" >> '$root/stub.log'
+    [ "\${STUB_SYSTEM_BUILD_FAIL:-}" != 1 ] || exit 1
+    printf '%s\n' '$root/system-toplevel'
+    exit 0
+    ;;
+  *"nix-darwin#darwin-rebuild"*)
+    [ "\${STUB_DARWIN_BUILD_FAIL:-}" != 1 ] || exit 1
+    printf '%s\n' '$root/darwin-drv'
+    exit 0
+    ;;
   *"activationPackage"*)
-    [ -f '$root/activation-fails' ] && exit 1
+    [ ! -f '$root/activation-fails' ] && [ "\${STUB_HOME_BUILD_FAIL:-}" != 1 ] || exit 1
     printf '%s\n' '$root/activation'
     exit 0
     ;;
@@ -344,16 +377,30 @@ WORKSTATION_NO_APPLY=1 WORKSTATION_FLAKE=$init "$shim" init >/dev/null 2>"$root/
 [ "$rc" = 1 ] || fail "init without a template must exit 1 (got $rc)"
 grep -q 'missing (unexpected tree)' "$root/err" || fail 'the missing-template refusal must name it'
 
-# 6c — a fresh capture's first activation: the build carries the captured key
-# with the machine files overridden in
-fa=$root/applyflake
-mkdir -p "$fa/hosts/template" "$root/activation"
-printf '%s\n' "$template" >"$fa/hosts/template/machine.json"
+# 6c — a fresh capture's first activation: canonical keys, explicit legs,
+# privileged system rebuilds, and no join or applied message after a failure
+mkdir -p "$root/activation" "$root/darwin-drv/bin" "$root/operator-home"
 cat >"$root/activation/activate" <<STUB
 #!/bin/sh
+printf '%s\n' 'activation attempted' >> '$root/stub.log'
+[ "\${STUB_ACTIVATE_FAIL:-}" != 1 ] || exit 1
 printf '%s\n' 'activation ran' >> '$root/stub.log'
 STUB
-chmod +x "$root/activation/activate"
+cat >"$root/darwin-drv/bin/darwin-rebuild" <<STUB
+#!/bin/sh
+printf 'darwin-rebuild %s\n' "\$*" >> '$root/stub.log'
+printf 'darwin-nix-config=%s\n' "\${NIX_CONFIG:-}" >> '$root/stub.log'
+machine_dir=''
+prev1=''
+prev2=''
+for a; do
+  if [ "\$prev2" = --override-input ] && [ "\$prev1" = machine-files ]; then machine_dir=\${a#path:}; fi
+  prev2=\$prev1
+  prev1=\$a
+done
+[ -n "\$machine_dir" ] && [ -f "\$machine_dir/machine.json" ] || exit 1
+printf '%s\n' 'darwin rebuild ran' >> '$root/stub.log'
+STUB
 cat >"$stub_dir/whiptail" <<'STUB'
 #!/bin/sh
 kind=''
@@ -368,35 +415,349 @@ case $kind in
 --msgbox) exit 0 ;;
 --checklist) printf '\n' >&2; exit 0 ;;
 --menu)
-	case $* in *'How does this machine run'*) printf 'home\n' >&2 ;; *) printf 'off\n' >&2 ;; esac
+	case $* in *'How does this machine run'*) printf '%s\n' "$STUB_LEG" >&2 ;; *) printf 'off\n' >&2 ;; esac
 	exit 0
 	;;
 --yesno) exit 0 ;;
 esac
 case $prompt in
-*hostname*) printf 'applyhost\n' >&2 ;;
-*operator\ user*) printf 'testuser\n' >&2 ;;
-*home\ directory*) printf '/home/testuser\n' >&2 ;;
+*hostname*) printf '%s\n' "$STUB_CAPTURE_HOST" >&2 ;;
+*operator\ user*) printf '%s\n' "$STUB_CAPTURE_USER" >&2 ;;
+*home\ directory*) printf '%s\n' "$STUB_CAPTURE_HOME" >&2 ;;
 *vault*) printf 'Ops\n' >&2 ;;
 *) exit 1 ;;
 esac
 STUB
-chmod +x "$stub_dir/whiptail"
-# the home-plane first activation on any runner: the darwin branch is a real sudo
 cat >"$stub_dir/uname" <<'STUB'
 #!/bin/sh
-case $1 in -s) echo Linux ;; *) exec /usr/bin/uname "$@" ;; esac
+case $1 in
+-s) printf '%s\n' "$STUB_UNAME_S" ;;
+-m) printf '%s\n' "$STUB_UNAME_M" ;;
+*) exec /usr/bin/uname "$@" ;;
+esac
 STUB
-chmod +x "$stub_dir/uname"
-out=$(WORKSTATION_FLAKE=$fa "$shim" init) || fail 'init through the first activation must succeed'
-rm -f "$stub_dir/uname"
-printf '%s\n' "$out" | grep -q 'workstation: applied' || fail 'init must report the applied first switch'
-grep -Fq '#homeConfigurations."testuser@applyhost".activationPackage' "$root/stub.log" ||
-	fail 'the first activation must build the captured key'
-grep -Fq "activationPackage --override-input machine-files path:$fa/hosts/local" "$root/stub.log" ||
-	fail 'the first activation must carry the machine-files override pointing at the capture'
-grep -q 'activation ran' "$root/stub.log" || fail 'the first activation must run the activation package'
+cat >"$stub_dir/id" <<'STUB'
+#!/bin/sh
+case ${1:-} in
+-u) printf '%s\n' "$STUB_UID" ;;
+-un) printf '%s\n' "$STUB_CAPTURE_USER" ;;
+*) exec /usr/bin/id "$@" ;;
+esac
+STUB
+cat >"$stub_dir/sudo" <<STUB
+#!/bin/sh
+printf 'sudo' >> '$root/stub.log'
+for a; do printf ' %s' "\$a" >> '$root/stub.log'; done
+printf '\nsudo-path=%s\n' "\$PATH" >> '$root/stub.log'
+[ "\${1:-}" = env ] || exit 90
+[ "\${2:-}" = 'NIX_CONFIG=extra-experimental-features = nix-command flakes' ] || exit 91
+case "\${3:-}" in /*) ;; *) exit 92 ;; esac
+for a; do case \$a in PATH=*) exit 93 ;; esac; done
+PATH=/usr/bin:/bin
+export PATH
+exec "\$@"
+STUB
+cat >"$stub_dir/nixos-rebuild" <<STUB
+#!/bin/sh
+printf 'nixos-rebuild %s\n' "\$*" >> '$root/stub.log'
+printf 'rebuild-nix-config=%s\nrebuild-path=%s\n' "\${NIX_CONFIG:-}" "\$PATH" >> '$root/stub.log'
+[ "\${NIX_CONFIG:-}" = 'extra-experimental-features = nix-command flakes' ] || exit 94
+machine_dir=''
+prev1=''
+prev2=''
+for a; do
+  if [ "\$prev2" = --override-input ] && [ "\$prev1" = machine-files ]; then machine_dir=\${a#path:}; fi
+  prev2=\$prev1
+  prev1=\$a
+done
+[ -n "\$machine_dir" ] || exit 95
+[ -n "\${STUB_EXPECT_MODULE:-}" ] || exit 96
+grep -Fq "\$STUB_EXPECT_MODULE" "\$machine_dir/nixos.nix" || exit 97
+printf 'system-rebuild-module-consumed=%s\n' "\$STUB_EXPECT_MODULE" >> '$root/stub.log'
+printf '%s\n' 'rebuild attempted' >> '$root/stub.log'
+[ "\${STUB_REBUILD_FAIL:-}" != 1 ] || exit 1
+printf '%s\n' 'rebuild ran' >> '$root/stub.log'
+STUB
+cat >"$stub_dir/tailscale" <<'STUB'
+#!/bin/sh
+[ -n "${STUB_TS:-}" ] || exit 1
+cat "$STUB_TS"
+STUB
+cat >"$stub_dir/orca" <<STUB
+#!/bin/sh
+printf 'orca %s\n' "\$*" >> '$root/stub.log'
+case "\${1:-} \${2:-}" in
+'status --json') printf '{"result":{"runtime":{"state":"ready"}}}\n' ;;
+*) exit 98 ;;
+esac
+STUB
+chmod +x "$root/activation/activate" "$root/darwin-drv/bin/darwin-rebuild" \
+	"$stub_dir/whiptail" "$stub_dir/uname" "$stub_dir/id" "$stub_dir/sudo" \
+	"$stub_dir/nixos-rebuild" "$stub_dir/tailscale" "$stub_dir/orca"
+cat >"$root/empty-ts.json" <<'JSON'
+{"Self":{"DNSName":"self.example.ts.net.","OS":"linux"},"Peer":{}}
+JSON
+
+# fresh_init <name> — a committed checkout; the capture and system module stay ignored
+fresh_init() {
+	fa=$root/$1
+	mkdir -p "$fa/hosts/template"
+	printf 'hosts/local/\n' >"$fa/.gitignore"
+	printf '{ }\n' >"$fa/flake.nix"
+	printf '%s\n' '{"host":"TEMPLATE","user":"TEMPLATE","home":"/home/TEMPLATE","settings":{"workstation":{"agent":{"orca":{"enable":true}}}}}' >"$fa/hosts/template/machine.json"
+	if [ -n "$module_marker" ]; then
+		mkdir -p "$fa/hosts/local"
+		printf '{ ... }: { } # %s\n' "$module_marker" >"$fa/hosts/local/nixos.nix"
+	fi
+	git -C "$fa" init -q
+	git -C "$fa" add -A
+	git -C "$fa" -c user.name=t -c user.email=t@t commit -qm fixture
+	fa_rev=$(git -C "$fa" rev-parse HEAD)
+	fa_ref="git+file://$fa?rev=$fa_rev"
+}
+
+# run_init — one isolated invocation; rc, output and the stub log are evidence
+run_init() {
+	: >"$root/stub.log"
+	rc=0
+	PATH="$case_path" HOME="$root/operator-home" USER="$capture_user" \
+		WORKSTATION_FLAKE="$fa" STUB_UNAME_S="$kernel" STUB_UNAME_M="$machine_arch" \
+		STUB_LEG="$leg" STUB_CAPTURE_HOST="$capture_host" STUB_CAPTURE_USER="$capture_user" \
+		STUB_CAPTURE_HOME="$capture_home" STUB_UID="$uid" STUB_KEYS_JSON="$keys_json" \
+		STUB_KEYS_FAIL="$keys_fail" STUB_HOME_BUILD_FAIL="$home_build_fail" \
+		STUB_SYSTEM_BUILD_FAIL="$system_build_fail" STUB_DARWIN_BUILD_FAIL="$darwin_build_fail" \
+		STUB_ACTIVATE_FAIL="$activation_fail" STUB_REBUILD_FAIL="$rebuild_fail" \
+		STUB_EXPECT_MODULE="$module_marker" STUB_TS="$root/empty-ts.json" \
+		"$shim" init >"$root/init.out" 2>"$root/init.err" || rc=$?
+}
+
+# setup_failure <name> <leg> <uid> <keys-json> — defaults for a fail-closed case
+setup_failure() {
+	case_name=$1
+	leg=$2
+	uid=$3
+	keys_json=$4
+	kernel=Linux
+	machine_arch=x86_64
+	capture_host=$case_name-host
+	capture_user=testuser
+	capture_home=/home/testuser
+	case_path=$stub_dir:/usr/bin:/bin
+	module_marker=''
+	[ "$leg" != nixos ] && [ "$leg" != wsl ] || module_marker=$leg-system-module
+	keys_fail=0
+	home_build_fail=0
+	system_build_fail=0
+	darwin_build_fail=0
+	activation_fail=0
+	rebuild_fail=0
+	fresh_init "$case_name"
+}
+
+assert_no_join_or_applied() {
+	grep -q '^orca ' "$root/stub.log" && fail "$case_name must not call Orca join"
+	grep -q 'workstation: join' "$root/init.out" "$root/init.err" && fail "$case_name must not print join output"
+	grep -q 'workstation: applied' "$root/init.out" "$root/init.err" && fail "$case_name must not print applied"
+	return 0
+}
+assert_no_build() {
+	grep -Eq 'activationPackage|config\.system\.build\.toplevel|nix-darwin#darwin-rebuild' "$root/stub.log" &&
+		fail "$case_name reached a build"
+	grep -Eq 'activation attempted|rebuild attempted|darwin-rebuild ' "$root/stub.log" &&
+		fail "$case_name reached activation or rebuild"
+	assert_no_join_or_applied
+}
+limited_path() {
+	limited=$root/$1
+	exclude=$2
+	mkdir -p "$limited"
+	for tool in cat cp env git grep id mkdir mktemp mv nix nixos-rebuild orca rm sed sh sudo tailscale tr uname whiptail; do
+		[ "$tool" != "$exclude" ] || continue
+		tool_path=$(command -v "$tool" 2>/dev/null) || fail "limited PATH needs $tool"
+		ln -s "$tool_path" "$limited/$tool"
+	done
+}
+
+for row in \
+	'home Linux x86_64 1000 homehost homeuser' \
+	'nixos Linux x86_64 1000 nixoshost nixosuser' \
+	'wsl Linux x86_64 0 wslhost wsluser'; do
+	# shellcheck disable=SC2086 # split the table row into its six fields
+	set -- $row
+	leg=$1
+	kernel=$2
+	machine_arch=$3
+	uid=$4
+	capture_host=$5
+	capture_user=$6
+	[ -z "${SHIM_INIT_LEG:-}" ] || [ "$SHIM_INIT_LEG" = "$leg" ] || continue
+	case_name=$leg-success
+	capture_home=/home/$capture_user
+	case_path=$stub_dir:/usr/bin:/bin
+	keys_fail=0
+	home_build_fail=0
+	system_build_fail=0
+	darwin_build_fail=0
+	activation_fail=0
+	rebuild_fail=0
+	module_marker=''
+	if [ "$leg" = home ]; then
+		# shellcheck disable=SC2016 # the jq program references its bound variable
+		keys_json=$("$jq" -nc --arg home "$capture_user@$capture_host" '{home:$home,system:null}')
+	else
+		module_marker=$leg-system-module
+		# shellcheck disable=SC2016 # the jq program references its bound variables
+		keys_json=$("$jq" -nc --arg home "$capture_user@$capture_host" --arg system "$capture_host" '{home:$home,system:$system}')
+	fi
+	fresh_init "$case_name"
+	run_init
+	[ "$rc" = 0 ] || { cat "$root/init.err" >&2; fail "$leg first activation must succeed"; }
+	if [ "$leg" != home ]; then
+		git -C "$fa" check-ignore -q hosts/local/nixos.nix || fail "$leg system module must be ignored"
+		if grep -Fq "#homeConfigurations.\"$capture_user@$capture_host\".activationPackage" "$root/stub.log"; then
+			fail "$leg used the home plane: $(grep -F '#homeConfigurations.' "$root/stub.log")"
+		fi
+	fi
+	case $leg in
+	home)
+		expect_log "build --no-link --print-out-paths $fa_ref#homeConfigurations.\"$capture_user@$capture_host\".activationPackage --override-input machine-files path:$fa/hosts/local"
+		expect_log 'activation ran'
+		grep -Eq 'config\.system\.build\.toplevel|nixos-rebuild ' "$root/stub.log" && fail 'home must not use the system plane'
+		grep -q 'next: workstation apply --system' "$root/init.out" && fail 'home must not recommend a system apply'
+		grep -q 'every later update is: workstation apply$' "$root/init.out" || fail 'home must recommend workstation apply'
+		;;
+	nixos | wsl)
+		expect_log "eval --quiet --quiet --quiet --json $fa_ref#workstation.keys --override-input machine-files path:$fa/hosts/local"
+		expect_log "build --no-link --print-out-paths $fa_ref#nixosConfigurations.\"$capture_host\".config.system.build.toplevel --override-input machine-files path:$fa/hosts/local"
+		expect_log "system-module-consumed=$module_marker"
+		expect_log "system-rebuild-module-consumed=$module_marker"
+		expect_log "nixos-rebuild switch --flake $fa_ref#$capture_host --override-input machine-files path:$fa/hosts/local"
+		grep -q 'activation attempted' "$root/stub.log" && fail "$leg must not run home activation"
+		if [ "$uid" = 0 ]; then
+			grep -q '^sudo ' "$root/stub.log" && fail 'a root system init must not invoke sudo'
+			expect_log 'rebuild-nix-config=extra-experimental-features = nix-command flakes'
+		else
+			expect_log "sudo env NIX_CONFIG=extra-experimental-features = nix-command flakes $stub_dir/nixos-rebuild switch --flake $fa_ref#$capture_host --override-input machine-files path:$fa/hosts/local"
+			expect_log 'rebuild-path=/usr/bin:/bin'
+			grep -q '^sudo .*PATH=' "$root/stub.log" && fail 'sudo must not receive a propagated user PATH'
+		fi
+		expect_log 'rebuild ran'
+		grep -q 'every later update is: workstation apply --system$' "$root/init.out" || fail "$leg must recommend a system apply"
+		;;
+	esac
+	expect_log 'orca status --json'
+	grep -q 'join: 0 paired, 0 already paired, 0 failed' "$root/init.out" || fail "$leg success must join after activation"
+	grep -q 'workstation: applied' "$root/init.out" || fail "$leg must report the applied first switch"
+done
+
+if [ -z "${SHIM_INIT_LEG:-}" ]; then
+	# Darwin success control for the shared privileged-rebuild helper
+	case_name=darwin-success
+	leg=darwin
+	kernel=Darwin
+	machine_arch=arm64
+	uid=1000
+	capture_host=darwinhost
+	capture_user=darwinuser
+	capture_home=/Users/darwinuser
+	case_path=$stub_dir:/usr/bin:/bin
+	# shellcheck disable=SC2016 # the jq program references its bound variable
+	keys_json=$("$jq" -nc --arg system "$capture_user@$capture_host" '{home:null,system:$system}')
+	module_marker=''
+	keys_fail=0
+	home_build_fail=0
+	system_build_fail=0
+	darwin_build_fail=0
+	activation_fail=0
+	rebuild_fail=0
+	fresh_init "$case_name"
+	run_init
+	[ "$rc" = 0 ] || { cat "$root/init.err" >&2; fail 'Darwin first activation must succeed'; }
+	expect_log "build --no-link --print-out-paths --inputs-from $fa nix-darwin#darwin-rebuild"
+	expect_log "sudo env NIX_CONFIG=extra-experimental-features = nix-command flakes $root/darwin-drv/bin/darwin-rebuild switch --flake $fa_ref#$capture_user@$capture_host --override-input machine-files path:$fa/hosts/local"
+	expect_log 'darwin-nix-config=extra-experimental-features = nix-command flakes'
+	expect_log 'darwin rebuild ran'
+	grep -Eq 'homeConfigurations|activation attempted|nixos-rebuild ' "$root/stub.log" && fail 'Darwin must use only its system plane'
+	grep -q 'every later update is: workstation apply --system$' "$root/init.out" || fail 'Darwin must recommend a system apply'
+	expect_log 'orca status --json'
+	grep -q 'workstation: applied' "$root/init.out" || fail 'Darwin must report the applied first switch'
+
+	setup_failure keys-failure nixos 1000 '{"home":"testuser@keys-failure-host","system":"keys-failure-host"}'
+	keys_fail=1
+	run_init
+	[ "$rc" -ne 0 ] || fail 'a keys eval failure must stop init'
+	grep -q 'workstation.keys' "$root/init.err" || fail 'the keys eval failure must name workstation.keys'
+	assert_no_build
+
+	setup_failure missing-home-key home 1000 '{"home":null,"system":null}'
+	run_init
+	[ "$rc" -ne 0 ] || fail 'a missing home key must stop init'
+	grep -q 'home key' "$root/init.err" || fail 'the missing home key failure must name it'
+	assert_no_build
+
+	setup_failure missing-system-key nixos 1000 '{"home":"testuser@missing-system-key-host","system":""}'
+	run_init
+	[ "$rc" -ne 0 ] || fail 'a missing system key must stop init'
+	grep -q 'system key' "$root/init.err" || fail 'the missing system key failure must name it'
+	assert_no_build
+
+	setup_failure invalid-leg invalid 1000 '{"home":"testuser@invalid-leg-host","system":"invalid-leg-host"}'
+	run_init
+	[ "$rc" -ne 0 ] || fail 'an unsupported leg must stop init'
+	grep -q 'unsupported leg' "$root/init.err" || fail 'the unsupported leg failure must name it'
+	expect_log '#workstation.keys'
+	assert_no_build
+
+	setup_failure missing-rebuild nixos 1000 '{"home":"testuser@missing-rebuild-host","system":"missing-rebuild-host"}'
+	limited_path missing-rebuild-path nixos-rebuild
+	case_path=$limited
+	run_init
+	[ "$rc" -ne 0 ] || fail 'a missing nixos-rebuild must stop init'
+	grep -q 'nixos-rebuild' "$root/init.err" || fail 'the missing rebuild failure must name the tool'
+	assert_no_build
+
+	setup_failure missing-sudo nixos 1000 '{"home":"testuser@missing-sudo-host","system":"missing-sudo-host"}'
+	limited_path missing-sudo-path sudo
+	case_path=$limited
+	run_init
+	[ "$rc" -ne 0 ] || fail 'missing sudo must stop a non-root system init'
+	grep -q 'sudo' "$root/init.err" || fail 'the missing privilege failure must name sudo'
+	assert_no_build
+
+	setup_failure home-build-failure home 1000 '{"home":"testuser@home-build-failure-host","system":null}'
+	home_build_fail=1
+	run_init
+	[ "$rc" -ne 0 ] || fail 'a home build failure must stop init'
+	grep -q 'activation attempted' "$root/stub.log" && fail 'a failed home build must not activate'
+	assert_no_join_or_applied
+
+	setup_failure system-build-failure nixos 1000 '{"home":"testuser@system-build-failure-host","system":"system-build-failure-host"}'
+	system_build_fail=1
+	run_init
+	[ "$rc" -ne 0 ] || fail 'a system build failure must stop init'
+	grep -q 'rebuild attempted' "$root/stub.log" && fail 'a failed system build must not rebuild'
+	assert_no_join_or_applied
+
+	setup_failure home-activation-failure home 1000 '{"home":"testuser@home-activation-failure-host","system":null}'
+	activation_fail=1
+	run_init
+	[ "$rc" -ne 0 ] || fail 'a home activation failure must stop init'
+	expect_log 'activation attempted'
+	grep -q 'activation ran' "$root/stub.log" && fail 'a failed activation must not report success'
+	assert_no_join_or_applied
+
+	setup_failure system-rebuild-failure nixos 1000 '{"home":"testuser@system-rebuild-failure-host","system":"system-rebuild-failure-host"}'
+	rebuild_fail=1
+	run_init
+	[ "$rc" -ne 0 ] || fail 'a system rebuild failure must stop init'
+	expect_log 'rebuild attempted'
+	grep -q 'rebuild ran' "$root/stub.log" && fail 'a failed rebuild must not report success'
+	assert_no_join_or_applied
+fi
+
+rm -f "$stub_dir/uname" "$stub_dir/id" "$stub_dir/sudo" "$stub_dir/nixos-rebuild" "$stub_dir/orca"
 printf '#!/bin/sh\nexit 1\n' >"$stub_dir/whiptail"
+printf '#!/bin/sh\nexit 1\n' >"$stub_dir/tailscale"
 
 # 6b
 sp=$root/setupflake
