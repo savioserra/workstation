@@ -10,6 +10,13 @@ let
     version = "1.0.0";
     src = ./app;
     inherit npmDepsHash;
+    # the bus's own socket discovery and claim, from the pubsub app's source:
+    # the adapter binds its socket by the same rules, and the bundle, the
+    # typecheck and the tests all read this one file
+    postPatch = ''
+      cp ${../../pubsub/app/src/socket.ts} src/pubsub-socket.ts
+      chmod u+w src/pubsub-socket.ts
+    '';
     buildPhase = ''
       runHook preBuild
       runHook postBuild
