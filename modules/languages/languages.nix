@@ -5,6 +5,7 @@
 # | --- | --- |
 # | interactive bash, zsh | the cd hook (`mise activate`), after the direnv hook |
 # | login bash, zsh (`bash -lc`, a login session, the processes it starts) | mise's shims on PATH: each tool resolved for the directory it runs in |
+# | every apply | the shims re-linked to the profile's mise |
 { wsLib, ... }:
 {
   imports = [
@@ -59,6 +60,11 @@
         '';
         programs.zsh.profileExtra = ''
           eval "$(${mise} activate zsh --shims)"
+        '';
+        # the shims link to the profile's mise, whichever mise wrote them
+        home.activation.miseShims = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
+          run ${config.home.profileDirectory}/bin/mise reshim --force </dev/null ||
+            echo "workstation: mise shims not re-linked — mise reshim --force"
         '';
       };
     };
