@@ -14,10 +14,9 @@ sessions and provider state stay user-owned.
 
 The file plane never tracks a hot home — a directory a running program
 mutates between switches (`~/.config/opencode`): tracked state there
-fights the program's writes. Two declarative carve-outs:
+fights the program's writes. One declarative carve-out:
 
-- **Skill leaves**: managed skill files as read-only store links; an in-place edit is replaced at the next switch.
-- **Activation ensures**: hot state mutated at switch time under explicit guards — a clone or fetch only when absent or clean-and-behind, config keys only through the program's own CLI, only the declared ones, only on drift.
+- **Managed leaves**: declared files (skills, the theme render) as read-only store links; an in-place edit is replaced at the next switch.
 
 Everything else under a hot home — checkout internals, tool stores,
 dependency closures, profiles, memories, sessions — stays untracked.

@@ -155,7 +155,8 @@ in
 
   # the agent teardown: teardown_due read from the driver, over an outgoing
   # generation whose only entry is the agent teardown of a key the agent
-  # home's own incoming manifest lacks (tests/nix/agent-teardown.sh)
+  # home's own incoming manifest lacks (tests/nix/agent-teardown.sh); the
+  # fixture entry is the agent teardown merge ec6aa754 carries
   agent-teardown =
     let
       agentHome = home pkgs.stdenv.hostPlatform.system [
