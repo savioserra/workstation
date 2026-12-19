@@ -27,6 +27,13 @@
 # | 22 | apply, the owner turns off | its teardowns run, renamed or not |
 # | 23 | apply, a key moves under its owner | the keyed teardown runs, the owner's others do not |
 # | 24 | apply, the incoming generation carries no manifest | no teardown runs, the skip reports, the switch proceeds |
+# | A | home apply, another switch holds the lock | refuses with 75, names the holder, builds nothing, tears nothing down, writes no receipt and no run file |
+# | B | system apply, another switch holds the lock | refuses with 75 before the detach, launches no runner |
+# | C | system apply while a home switch holds the lock | refuses: one lock spans both planes |
+# | D | system apply, the waiting parent killed | the orphaned runner keeps the lock, a switch is refused until it ends, its run files carry its run alone |
+# | E | two system applies | each run has its own log and rc, each parent relays its own run, no shared file survives |
+# | F | update, origin ahead | the re-exec'd apply inherits the lock, never refusing itself |
+# | G | the lock holder killed with SIGKILL | the lock is free, the next switch succeeds |
 set -eu
 
 nohome=$1
@@ -51,6 +58,7 @@ g() {
 # the served key under another name)
 fresh() {
 	rm -rf "${work:?}/co" "${work:?}/state" "${work:?}/gen" "${work:?}/gen2" "${work:?}/home" "${work:?}/origin.git" "${work:?}/other" "${work:?}/sys" "${work:?}/incoming"
+	rm -f "${work:?}/slow" "${work:?}/rebuilding" "${work:?}/activating" "${work:?}/held" "${work:?}/release"
 	mkdir -p "$work/co/hosts/local" "$work/gen" "$work/gen2" "$work/bin" "$work/home" "$work/state/nix/profiles" \
 		"$work/incoming/teardown" "$work/incoming/activate"
 	for r in teardown/kept teardown/broken activate/probe; do
@@ -144,15 +152,106 @@ EOF
 	chmod +x "$work/bin/nix"
 }
 
-# drive <driver> <verb> [--system] — rc in \$rc, stdout in \$work/out, stderr in \$work/err
-drive() {
-	rc=0
-	env -i PATH="$work/bin:$PATH" HOME="$work/home" USER=op XDG_STATE_HOME="$work/state" \
+# drive_env <driver> <verb> [--system] — the gate's switch environment,
+# exec'd: the calling subshell becomes the driver, so a backgrounded run's
+# pid is the driver's own and a kill reaches the waiting parent itself
+drive_env() {
+	exec env -i PATH="$work/bin:$PATH" HOME="$work/home" USER=op XDG_STATE_HOME="$work/state" \
 		WORKSTATION_SWITCH_SYSTEM_PROFILE="$work/sys/system" \
 		WORKSTATION_SWITCH_FLAKE="$flake_ref" \
 		WORKSTATION_SWITCH_MACHINE="$work/co/hosts/local" \
 		WORKSTATION_SWITCH_CHECKOUT="$work/co" \
-		"$@" >"$work/out" 2>"$work/err" </dev/null || rc=$?
+		"$@"
+}
+
+# drive <driver> <verb> [--system] — rc in \$rc, stdout in \$work/out, stderr in \$work/err
+drive() {
+	rc=0
+	(drive_env "$@") >"$work/out" 2>"$work/err" </dev/null || rc=$?
+}
+
+# drive_bg <driver> <verb> [--system] — the same run in the background, its
+# pid in \$parent, its output beside the foreground run's
+drive_bg() {
+	(drive_env "$@") >"$work/out.bg" 2>"$work/err.bg" </dev/null &
+	parent=$!
+}
+
+state="$work/state/workstation"
+lockfile="$state/switch.lock"
+
+# await <path> <message> — the path appears, or the gate fails
+await() {
+	i=0
+	while [ ! -e "$1" ]; do
+		i=$((i + 1))
+		[ "$i" -lt 600 ] || fail "$2"
+		sleep 0.05
+	done
+}
+
+# lock_free <message> — the lock carries no holder, or the gate fails
+lock_free() {
+	i=0
+	while ! flock -n "$lockfile" -c true 2>/dev/null; do
+		i=$((i + 1))
+		[ "$i" -lt 600 ] || fail "$1"
+		sleep 0.05
+	done
+}
+
+# hold_lock — a background holder of the switch lock, its pid in \$holder;
+# it blocks on a fifo with no child of its own, so the descriptor (and the
+# lock with it) dies with the process however it is killed
+hold_lock() {
+	rm -f "$work/held" "$work/release"
+	mkdir -p "$state"
+	mkfifo "$work/release"
+	(
+		exec 9>>"$lockfile"
+		flock -n 9 || exit 1
+		printf 'GATE-HOLDER 1 apply home\n' >"$lockfile"
+		: >"$work/held"
+		read -r _ <"$work/release" || true
+	) &
+	holder=$!
+	await "$work/held" "the gate holder never took $lockfile"
+}
+
+# release_lock — the holder returns from the fifo and exits
+release_lock() {
+	printf 'go\n' >"$work/release"
+	wait "$holder" 2>/dev/null || true
+	rm -f "$work/release"
+}
+
+# run_logs — this state dir's per-run driver logs, oldest id first
+run_logs() {
+	for f in "$state"/switch-driver.*.log; do
+		if [ -e "$f" ]; then printf '%s\n' "$f"; fi
+	done | sort
+}
+
+# no_run_files <message> — the state dir carries no per-run driver file
+no_run_files() {
+	for f in "$state"/switch-driver.*; do
+		if [ -e "$f" ]; then fail "$1"; fi
+	done
+}
+
+# slow_rebuild <marker> <sentinel> — a rebuild stub that reports it reached
+# the rebuild and holds there while the sentinel lives
+slow_rebuild() {
+	: >"$2"
+	cat >"$work/bin/nixos-rebuild" <<EOF
+#!/bin/sh
+echo "REBUILD: \$*" >>"$work/log"
+echo "$1"
+: >"$work/rebuilding"
+while [ -e "$2" ]; do sleep 0.05; done
+EOF
+	chmod +x "$work/bin/nixos-rebuild"
+	rm -f "$work/rebuilding"
 }
 
 logged() {
@@ -399,4 +498,127 @@ grep -q 'routine gone (teardown) skipped — a generation carries no routine man
 	fail '24: the skipped teardowns must report'
 logged '^activate-ran$' || fail '24: the switch must proceed'
 
-printf 'switch-driver.sh: OK (plane guards, the flake keys, the baked keys, update over origin, failed build, the system runner, the routines)\n'
+# A
+fresh
+stub ok "$linux_keys"
+hold_lock
+drive "$stale" apply
+[ "$rc" = 75 ] || fail "A: an apply against a held lock must refuse with rc 75 (rc $rc)"
+grep -q "another switch holds $lockfile (GATE-HOLDER 1 apply home)" "$work/err" ||
+	fail 'A: the refusal must name the lock and its owner line'
+grep -q 'wait for it, then re-run' "$work/err" || fail 'A: the refusal must name the way out'
+! logged '^NIX: build' || fail 'A: a refused apply must build nothing'
+! logged '^ROUTINE: teardown' || fail 'A: a refused apply must run no teardown'
+! logged '^activate-ran$' || fail 'A: a refused apply must activate nothing'
+[ ! -e "$state/switch.log" ] || fail 'A: a refused apply must receipt nothing'
+no_run_files 'A: a refused apply must write no per-run driver file'
+release_lock
+
+# B
+fresh
+stub ok "$linux_keys"
+hold_lock
+drive "$stale" apply --system
+[ "$rc" = 75 ] || fail "B: a system apply against a held lock must refuse with rc 75 (rc $rc)"
+grep -q "another switch holds $lockfile (GATE-HOLDER 1 apply home)" "$work/err" ||
+	fail 'B: the refusal must name the lock and its owner line'
+! grep -q 'system switch detached' "$work/out" || fail 'B: the refusal must land before the detach'
+! logged '^REBUILD: ' || fail 'B: a refused system apply must launch no runner'
+! logged '^NIX: build' || fail 'B: a refused system apply must build nothing'
+[ ! -e "$state/switch.log" ] || fail 'B: a refused system apply must receipt nothing'
+no_run_files 'B: a refused system apply must write no per-run driver file'
+release_lock
+
+# C
+fresh
+stub ok "$linux_keys"
+: >"$work/slow"
+printf '#!/bin/sh\necho activate-ran >>"%s"\n: >"%s"\nwhile [ -e "%s" ]; do sleep 0.05; done\n' \
+	"$work/log" "$work/activating" "$work/slow" >"$work/gen/activate"
+chmod +x "$work/gen/activate"
+drive_bg "$stale" apply
+await "$work/activating" 'C: the home apply never reached the activation'
+drive "$stale" apply --system
+[ "$rc" = 75 ] || fail "C: a system apply under a home switch's lock must refuse with rc 75 (rc $rc)"
+! logged '^REBUILD: ' || fail 'C: the refused system apply must not rebuild'
+rm -f "$work/slow"
+wait "$parent" || fail 'C: the home switch holding the lock must succeed'
+
+# D
+fresh
+stub ok "$linux_keys"
+slow_rebuild SLOW-REBUILD "$work/slow"
+drive_bg "$stale" apply --system
+await "$work/rebuilding" 'D: the detached runner never reached the rebuild'
+first=$(run_logs)
+[ -n "$first" ] || fail 'D: the detached run must carry its own log'
+kill "$parent" 2>/dev/null || true
+wait "$parent" 2>/dev/null || true
+drive "$stale" apply --system
+[ "$rc" = 75 ] || fail "D: a switch while the orphaned runner works must refuse with rc 75 (rc $rc)"
+[ "$(run_logs)" = "$first" ] || fail 'D: the refused switch must write no per-run driver file of its own'
+rm -f "$work/slow"
+lock_free 'D: the orphaned runner never released the lock'
+[ "$(cat "${first%.log}.rc" 2>/dev/null)" = 0 ] || fail "D: the orphaned run must record its own exit code"
+grep -q SLOW-REBUILD "$first" || fail "D: the orphaned run's log must carry its own output"
+printf '#!/bin/sh\necho "REBUILD: $*" >>"%s"\necho FAST-REBUILD\n' "$work/log" >"$work/bin/nixos-rebuild"
+chmod +x "$work/bin/nixos-rebuild"
+drive "$stale" apply --system
+[ "$rc" = 0 ] || fail "D: a switch after the orphaned runner ends must succeed (rc $rc)"
+! grep -q FAST-REBUILD "$first" || fail "D: the orphaned run's log must carry no later run's output"
+grep -q FAST-REBUILD "$work/out" || fail "D: the later run must relay its own output"
+! grep -q SLOW-REBUILD "$work/out" || fail "D: the later run must relay no earlier run's output"
+
+# E
+fresh
+stub ok "$linux_keys"
+mkdir -p "$state"
+printf 'SHARED-LEFTOVER\n' >"$state/switch-driver.log"
+printf '9\n' >"$state/switch-driver.rc"
+printf '#!/bin/sh\necho "REBUILD: $*" >>"%s"\necho RUN-ONE\n' "$work/log" >"$work/bin/nixos-rebuild"
+chmod +x "$work/bin/nixos-rebuild"
+drive "$stale" apply --system
+[ "$rc" = 0 ] || fail "E: the first system apply must succeed (rc $rc)"
+one=$(run_logs)
+[ "$(printf '%s\n' "$one" | wc -l)" = 1 ] || fail 'E: the first apply must leave one run log'
+[ -e "${one%.log}.rc" ] || fail 'E: the first apply must leave its own rc beside its log'
+grep -q RUN-ONE "$work/out" || fail 'E: the first parent must relay its own run'
+! grep -q SHARED-LEFTOVER "$work/out" || fail 'E: a parent must relay no file but its own run log'
+printf '#!/bin/sh\necho "REBUILD: $*" >>"%s"\necho RUN-TWO\n' "$work/log" >"$work/bin/nixos-rebuild"
+chmod +x "$work/bin/nixos-rebuild"
+drive "$stale" apply --system
+[ "$rc" = 0 ] || fail "E: the second system apply must succeed (rc $rc)"
+two=$(run_logs | grep -v "^$one$")
+[ -n "$two" ] || fail 'E: the second apply must take a run log of its own'
+[ -e "${two%.log}.rc" ] || fail 'E: the second apply must leave its own rc beside its log'
+grep -q RUN-TWO "$work/out" || fail 'E: the second parent must relay its own run'
+! grep -q RUN-ONE "$work/out" || fail 'E: the second parent must relay no earlier run'
+! grep -q RUN-TWO "$one" || fail "E: a run's log must carry its run alone"
+[ ! -e "$state/switch-driver.log" ] || fail 'E: no shared driver log may survive a run'
+[ ! -e "$state/switch-driver.rc" ] || fail 'E: no shared driver rc may survive a run'
+
+# F — the system plane: the lock crosses the re-exec and then the runner
+fresh
+with_origin
+stub ok "$linux_keys"
+drive "$stale" update --system
+[ "$rc" = 0 ] || fail "F: a system update must complete its re-exec'd apply (rc $rc)"
+! grep -q 'another switch holds' "$work/out" "$work/err" ||
+	fail 'F: update must not refuse its own re-exec or its runner'
+[ "$(g rev-parse HEAD)" = "$ahead" ] || fail 'F: update must fast-forward the checkout to origin'
+logged '^REBUILD: switch' || fail "F: the re-exec'd apply must reach the rebuild"
+grep -q 'generation 7 applied' "$state/switch.log" || fail "F: the re-exec'd apply must receipt"
+
+# G
+fresh
+stub ok "$linux_keys"
+hold_lock
+kill -9 "$holder" 2>/dev/null || true
+wait "$holder" 2>/dev/null || true
+rm -f "$work/release"
+lock_free 'G: a holder killed with SIGKILL must leave the lock free'
+drive "$stale" apply
+[ "$rc" = 0 ] || fail "G: a switch after a killed holder must succeed (rc $rc)"
+logged '^activate-ran$' || fail 'G: the switch after a killed holder must activate'
+
+printf 'switch-driver.sh: OK (plane guards, the flake keys, the baked keys, update over origin, failed build, the system runner, the routines, one switch at a time)\n'

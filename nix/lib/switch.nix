@@ -8,6 +8,12 @@
 # | --- | --- |
 # | build, then teardown | the outgoing teardowns whose owner the incoming manifest has off, or whose key it lacks under that owner; a failure stops the switch |
 # | activation, receipt, then activate | the incoming activate routines; a failure reports |
+#
+# One switch at a time per operator: both planes converge the same state
+# dir, so a single lock (`switch.lock`) covers both. It is taken before
+# anything mutates and carried across the detached runner and the update
+# re-exec by descriptor inheritance; a second switch is refused, never
+# queued.
 {
   lib,
   pkgs,
@@ -124,8 +130,6 @@ let
       fi
     fi
     echo "workstation-switch: $message"
-    state_dir="''${XDG_STATE_HOME:-$HOME/.local/state}/workstation"
-    mkdir -p "$state_dir"
     echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) $message" >> "$state_dir/switch.log"
     own "$state_dir" "$state_dir/switch.log"
   '';
@@ -235,6 +239,36 @@ pkgs.writeShellScriptBin "workstation-switch" ''
     as_invoker git -C "$checkout" "$@"
   }
 
+  # Two switches converging the same generation links, the same routines
+  # and the same receipt interleave into a half-applied host, so the
+  # operator holds one lock across both planes before anything mutates: a
+  # system generation runs the operator's home routine tree and both planes
+  # append the same switch.log. The kernel frees the lock when the last
+  # descriptor closes — a killed switch leaves nothing to reap, so no owner
+  # record is ever consulted for lock state. A second switch is refused on
+  # the spot rather than queued: a waiting switch would build against a
+  # tree the holder is still moving.
+  state_dir="''${XDG_STATE_HOME:-$HOME/.local/state}/workstation"
+  mkdir -p "$state_dir"
+  lock="$state_dir/switch.lock"
+  # the detached runner and the update re-exec inherit fd 9 and the lock
+  # with it; re-acquiring it there would refuse this very switch
+  lock_inherited() {
+    [ "''${WORKSTATION_SWITCH_LOCK_FD:-}" = 9 ] && { true >&9; } 2>/dev/null
+  }
+  if ! lock_inherited; then
+    exec 9>>"$lock"
+    if ! ${pkgs.flock}/bin/flock -n 9; then
+      echo "workstation-switch: another switch holds $lock ($(head -n 1 "$lock" 2>/dev/null || true)) — wait for it, then re-run" >&2
+      exit 75
+    fi
+    own "$state_dir" "$lock"
+    # the owner line reads for the refused caller alone; the lock itself is
+    # the descriptor, never this text
+    printf '%s %s %s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$$" "$cmd" "$plane" >"$lock"
+    export WORKSTATION_SWITCH_LOCK_FD=9
+  fi
+
   # System switches reload system services; one of them can be the
   # transport this very session rides (tailscaled) — a reload boots out
   # the daemon before the new one bootstraps, and a session death in that
@@ -247,21 +281,30 @@ pkgs.writeShellScriptBin "workstation-switch" ''
       need_system
       need_flake
     fi
-    state_dir="''${XDG_STATE_HOME:-$HOME/.local/state}/workstation"
-    mkdir -p "$state_dir"
-    log="$state_dir/switch-driver.log"
-    status="$state_dir/switch-driver.rc"
-    rm -f "$status"
+    # one run, its own pair of files: a waiting parent relays its runner's
+    # whole log and reads its own exit code, with no offset into a file a
+    # neighbouring run also writes
+    run_id="$(date -u +%Y%m%dT%H%M%SZ)-$$"
+    log="$state_dir/switch-driver.$run_id.log"
+    status="$state_dir/switch-driver.$run_id.rc"
+    rm -f "$status" "$state_dir/switch-driver.log" "$state_dir/switch-driver.rc"
     touch "$log"
     own "$state_dir" "$log"
-    seen=$(wc -c < "$log")
+    # under the lock, before the runner: an exit code outlives its run only
+    # as noise, a log keeps reading — the id sorts chronologically
+    for f in "$state_dir"/switch-driver.*.rc; do
+      if [ -e "$f" ] && [ "$f" != "$status" ]; then rm -f "$f"; fi
+    done
+    for f in "$state_dir"/switch-driver.*.log; do
+      if [ -e "$f" ]; then printf '%s\n' "$f"; fi
+    done | sort -r | tail -n +11 | while IFS= read -r f; do rm -f "$f"; done
     # the runner carries its env explicitly, every value shell-quoted
-    inner=$(printf 'WORKSTATION_SWITCH_DETACHED=1 WORKSTATION_SWITCH_FLAKE=%q WORKSTATION_SWITCH_MACHINE=%q WORKSTATION_SWITCH_HOME_ATTR=%q WORKSTATION_SWITCH_SYSTEM_ATTR=%q WORKSTATION_SKIP_TEARDOWN=%q HOME=%q XDG_STATE_HOME=%q SUDO_USER=%q PATH=%q %q %q --system' \
+    inner=$(printf 'WORKSTATION_SWITCH_DETACHED=1 WORKSTATION_SWITCH_LOCK_FD=9 WORKSTATION_SWITCH_FLAKE=%q WORKSTATION_SWITCH_MACHINE=%q WORKSTATION_SWITCH_HOME_ATTR=%q WORKSTATION_SWITCH_SYSTEM_ATTR=%q WORKSTATION_SKIP_TEARDOWN=%q HOME=%q XDG_STATE_HOME=%q SUDO_USER=%q PATH=%q %q %q --system' \
       "$flake" "''${WORKSTATION_SWITCH_MACHINE:-}" "$home_attr" "$system_attr" "''${WORKSTATION_SKIP_TEARDOWN:-}" "$HOME" "''${XDG_STATE_HOME:-$HOME/.local/state}" "''${SUDO_USER:-}" "$PATH" "$0" "$cmd")
     payload=$(printf '%s 2>&1 | tee -a %q; echo "''${PIPESTATUS[0]}" > %q' "$inner" "$log" "$status")
-    # finish — the runner's output since launch, its exit code
+    # finish — this run's output, this run's exit code
     finish() {
-      tail -c "+$((seen + 1))" "$log"
+      cat "$log"
       own "$log" "$status"
       rc=$(cat "$status" 2>/dev/null || echo 1)
       exit "$rc"
@@ -343,7 +386,8 @@ pkgs.writeShellScriptBin "workstation-switch" ''
           ;;
       esac
       echo "workstation-switch: switching to the updated tree"
-      export WORKSTATION_SWITCH_FLAKE WORKSTATION_SWITCH_MACHINE WORKSTATION_SWITCH_HOME_ATTR WORKSTATION_SWITCH_SYSTEM_ATTR
+      # fd 9 and its lock cross the re-exec: the apply inherits the hold
+      export WORKSTATION_SWITCH_FLAKE WORKSTATION_SWITCH_MACHINE WORKSTATION_SWITCH_HOME_ATTR WORKSTATION_SWITCH_SYSTEM_ATTR WORKSTATION_SWITCH_LOCK_FD
       exec "$0" apply $([ "$plane" = system ] && echo --system)
       ;;
     system:apply|system:sync)

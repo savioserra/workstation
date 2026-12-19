@@ -179,6 +179,8 @@ in
     pkgs.runCommand "workstation-check-switch-driver"
       {
         nativeBuildInputs = [
+          # the gate takes the switch lock itself to stand in for a holder
+          pkgs.flock
           pkgs.git
           pkgs.jq
         ];
