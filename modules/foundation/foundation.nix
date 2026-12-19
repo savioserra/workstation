@@ -33,9 +33,12 @@
           programs.bash.enable = true;
           programs.zsh.enable = true;
 
+          # the profile's bin ahead of the user-local bin: a tool the generation
+          # declares wins over a same-named binary in ~/.local/bin; the
+          # generation's own links there (nvim, hermes) name nothing in the profile
           home.sessionPath = [
-            "$HOME/.local/bin"
             "${config.home.profileDirectory}/bin"
+            "$HOME/.local/bin"
           ];
 
           home.packages = [
