@@ -59,6 +59,8 @@ description: "Use when changing the workstation repository: the nix flake, a cap
 | A tool | upstream `programs.<x>` when home-manager has it, else `home.packages` |
 | A payload script | `files/<x>.sh` through `ws.script { name; file; inputs; prelude; }`; the prelude sets variables, the payload asserts them (`: "${x:?the prelude sets x}"`) |
 | A user service | `systemd.user.services` on linux legs, `launchd.agents` on darwin |
+| A server holding live sessions | `Unit.X-SwitchMethod = "keep-old"`: a switch leaves it running |
+| An HTTPS path on the tailnet | `workstation.network.serve.<name> = { path; target; }` under `ws.whenOn "network"`; the network domain owns the activation and the teardown |
 | State created outside the file plane | a teardown routine beside its setup, idempotent, landed before the capability can leave |
 | A version nixpkgs lacks | an inline pin in the owning module; a python environment through a `uv.lock` |
 | A machine-level choice | a whiptail step in `bin/workstation` init/setup, persisted under `settings` |
