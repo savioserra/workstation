@@ -40,6 +40,40 @@
             programs.opencode = {
               enable = true;
               skills.workstation = ./opencode-skills/workstation;
+              # the declared layers (home-manager.json, OPENCODE_CLI_CONFIG_CONTENT)
+              # sit over OpenCode's own files, which stay writable by its TUI
+              mutableSettings = true;
+              validateFiles = {
+                config = true;
+                cli = true;
+              };
+              settings = {
+                update = "disable";
+                model = "kimi-code-plan-global/k3.1-pro#low";
+              };
+              # theme `system`: the terminal's palette, which the theme domain sets
+              cli = {
+                theme = {
+                  name = "system";
+                  mode = "system";
+                };
+                animations = true;
+                session = {
+                  sidebar = "hide";
+                  thinking = "show";
+                  verbosity = "low";
+                  grouping = "auto";
+                  image_preview = true;
+                  new_location = "launch";
+                };
+                tabs = {
+                  mode = "off";
+                  layout = "vertical";
+                  indicators = "status";
+                };
+                diffs.view = "auto";
+                attention.notifications = true;
+              };
             };
           }
 
