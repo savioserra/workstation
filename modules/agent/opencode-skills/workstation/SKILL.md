@@ -92,3 +92,4 @@ description: "Use when changing the workstation repository: the nix flake, a cap
 - Nix: no `with`, `rec`, `<nixpkgs>`, `builtins.getEnv`, `fetchTarball`; `pkgs.stdenv.hostPlatform.is*`; strict `attrsOf`; every gated option declares a default.
 - `self.rev` vanishes under `--override-input`: the applied commit comes from the ref's `?rev=`.
 - `''` closes a Nix indented string: an empty shell string inside one is `""`.
+- Orca fleet (`agent/orca`, `workstation join`): the lessons live in `references/orca-fleet.md` — the Electron serve runtime, root/AppArmor no-sandbox, the supervisor brake, checksum-gated orcad templates, `serve`-written CLI links, and the ssh async-stdin trap.
