@@ -11,10 +11,6 @@
     "default"
     "fresh"
   ];
-  programs.hermes.skills.hsql.profiles = [
-    "default"
-    "fresh"
-  ];
   workstation.foundation.shell.extras = "stty -ixon";
   # the routine fixture both generations carry: a teardown no switch runs
   # (its owner stays on)
