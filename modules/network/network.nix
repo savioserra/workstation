@@ -81,7 +81,9 @@ in
             lib.types.submodule {
               options = {
                 path = lib.mkOption {
-                  type = lib.types.strMatching "/[A-Za-z0-9._~/-]*";
+                  # canonical: no trailing slash, no empty segment — two
+                  # spellings of one path would pass the uniqueness assertion
+                  type = lib.types.strMatching "/|(/[A-Za-z0-9._~-]+)+";
                   example = "/app";
                   description = "The path on this node's tailnet name: `https://<node>.<tailnet>.ts.net<path>`.";
                 };
@@ -100,10 +102,17 @@ in
 
       config = lib.mkMerge [
         (lib.mkIf (on && serves != { }) {
-          assertions = map (name: {
-            assertion = builtins.match "[a-z][a-zA-Z0-9]*" name != null;
-            message = "workstation.network.serve.${name}: a camelCase name ([a-z][a-zA-Z0-9]*) — it names a routine";
-          }) (builtins.attrNames serves);
+          assertions =
+            map (name: {
+              assertion = builtins.match "[a-z][a-zA-Z0-9]*" name != null;
+              message = "workstation.network.serve.${name}: a camelCase name ([a-z][a-zA-Z0-9]*) — it names a routine";
+            }) (builtins.attrNames serves)
+            # one path, one entry: nested paths are fine (the longest prefix
+            # answers), a shared one would leave the last `on` serving
+            ++ lib.mapAttrsToList (path: names: {
+              assertion = builtins.length names == 1;
+              message = "workstation.network.serve: ${lib.concatStringsSep ", " names} all claim the path ${path} — one entry per path";
+            }) (lib.groupBy' (acc: n: acc ++ [ n ]) [ ] (n: serves.${n}.path) (builtins.attrNames serves));
           home.activation.tailscaleServe = lib.hm.dag.entryAfter (
             [ "writeBoundary" ] ++ lib.optional pkgs.stdenv.hostPlatform.isLinux "ensure-tailscaled"
           ) (lib.concatMapStrings (serveCall "on") (lib.attrValues serves));
