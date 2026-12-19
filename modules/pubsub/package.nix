@@ -65,7 +65,8 @@ in
             --bundle --platform=node --format=esm --target=node24 \
             --outfile=$test.test.mjs
         done
-        node --test bus.test.mjs socket.test.mjs subscribe.test.mjs watch.test.mjs
+        # a case that never settles fails the lane instead of hanging the build
+        node --test --test-timeout=60000 bus.test.mjs socket.test.mjs subscribe.test.mjs watch.test.mjs
         touch $out
       '';
 }

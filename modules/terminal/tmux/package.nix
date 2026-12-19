@@ -76,7 +76,8 @@ in
         esbuild ${workspace}/test/records.test.ts \
           --bundle --platform=node --format=esm --target=node24 \
           --outfile=test.mjs
-        node --test test.mjs
+        # a case that never settles fails the lane instead of hanging the build
+        node --test --test-timeout=60000 test.mjs
         touch $out
       '';
 }
