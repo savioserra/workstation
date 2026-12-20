@@ -90,6 +90,64 @@ in
         { workstation.theme.enable = false; }
       ]).activationPackage.drvPath;
 
+  # a theme set carrying neither shipped theme: the database domain injects
+  # one textual theme per workstation theme, so the consumer's pick names an
+  # injected theme and the patched harlequin still evaluates
+  database-custom-themes-eval =
+    let
+      customHome = home pkgs.stdenv.hostPlatform.system [
+        ./e2e-home.nix
+        {
+          workstation.theme.themes = lib.mkForce {
+            ocean = {
+              appearance = "dark";
+              palette = {
+                accent = "#2bb0c4";
+                ok = "#3fbf7f";
+                warn = "#d8a53c";
+                err = "#d2524f";
+                chrome = "#1d3a4a";
+                text = "#e7f2f5";
+                shortcut = "#7aa2f7";
+                selected_bg = "#2bb0c4";
+                selected_fg = "#04141c";
+                inactive = "#5f7d8c";
+                ramp_start = "#3fbf7f";
+                ramp_mid = "#d8a53c";
+                ramp_end = "#d2524f";
+                bg = "#04141c";
+                muted = "#5f7d8c";
+              };
+            };
+          };
+          workstation.theme.default = "ocean";
+        }
+      ];
+      defaultHome = home pkgs.stdenv.hostPlatform.system [ ./e2e-home.nix ];
+      picked =
+        homeConfig: theme:
+        homeConfig.config.workstation.theme.consumers.harlequin.render
+          homeConfig.config.workstation.theme.tokens.${theme};
+      harlequin = lib.findFirst (p: (p.pname or "") == "harlequin") null (
+        customHome.config.home.packages
+      );
+      names = lib.attrNames customHome.config.workstation.theme.themes;
+    in
+    assert lib.assertMsg (names == [ "ocean" ])
+      "database-custom-themes-eval: the custom home carries the themes ${lib.concatStringsSep ", " names}";
+    assert lib.assertMsg (lib.hasInfix ''theme = "starlight-ocean"'' (picked customHome "ocean"))
+      "database-custom-themes-eval: the harlequin consumer does not pick starlight-ocean (${picked customHome "ocean"})";
+    assert lib.assertMsg (
+      harlequin != null
+    ) "database-custom-themes-eval: the custom home's packages carry no harlequin";
+    assert lib.assertMsg (lib.hasPrefix builtins.storeDir harlequin.drvPath)
+      "database-custom-themes-eval: the patched harlequin does not evaluate";
+    assert lib.assertMsg (lib.hasInfix ''theme = "starlight-dark"'' (picked defaultHome "dark"))
+      "database-custom-themes-eval: the shipped dark theme does not pick starlight-dark (${picked defaultHome "dark"})";
+    assert lib.assertMsg (lib.hasInfix ''theme = "starlight-light"'' (picked defaultHome "light"))
+      "database-custom-themes-eval: the shipped light theme does not pick starlight-light (${picked defaultHome "light"})";
+    evalCheck "database-custom-themes-eval" customHome.activationPackage.drvPath;
+
   # pubsub off on a darwin home: the domain declares no consumer and the
   # activation still evaluates
   darwin-pubsub-off =
