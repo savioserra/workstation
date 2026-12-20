@@ -323,6 +323,31 @@ in
         mkdir -p "$out"
       '';
 
+  # the nvim deploy: the generated activation over a scratch home — the
+  # managed set lands writable, the operator's own paths keep their modes
+  # (tests/nix/nvim-deploy.sh)
+  nvim-deploy =
+    let
+      activation =
+        pkgs.writeText "workstation-check-nvim-deploy-activation"
+          (home pkgs.stdenv.hostPlatform.system [
+            ./e2e-home.nix
+          ]).config.home.activation.deploy-nvim-config.data;
+    in
+    pkgs.runCommand "workstation-check-nvim-deploy"
+      {
+        nativeBuildInputs = [
+          pkgs.bash
+          pkgs.coreutils
+          pkgs.diffutils
+          pkgs.findutils
+        ];
+      }
+      ''
+        bash ${./nvim-deploy.sh} ${activation}
+        mkdir -p "$out"
+      '';
+
   lazy-lock-merge =
     pkgs.runCommand "workstation-check-lazy-lock-merge"
       {
