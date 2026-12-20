@@ -70,6 +70,8 @@ in
         nativeBuildInputs = [
           pkgs.esbuild
           pkgs.nodejs
+          # a case drives a server of its own, never the host's
+          pkgs.tmux
         ];
       }
       ''
