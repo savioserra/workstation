@@ -16,20 +16,44 @@
 # - Converged hosts need no root: the checks read world-readable state;
 #   a change re-executes under sudo (non-interactive, or a prompt on a
 #   terminal) and otherwise defers naming the exact command.
+# - A privileged mutation that fails stops the activation: the substrate
+#   never reports a daemon it did not land.
 # - TAILSCALE_PKG (prepended by the build) is the tailscale package.
+# - WORKSTATION_TAILSCALED_ROOT (a test seam, empty in a deployment) prefixes
+#   the paths read and written — the unit, the GC root, `/etc/NIXOS` and
+#   `/run/systemd/system`; the rendered unit keeps the node's own state and
+#   socket paths.
 set -u
 # the host's service and package managers live outside an activation PATH
 PATH=$PATH:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin
 export PATH
 
-unit=/etc/systemd/system/tailscaled.service
+root=${WORKSTATION_TAILSCALED_ROOT:-}
+unit=$root/etc/systemd/system/tailscaled.service
 marker='# managed by the workstation substrate (the network domain)'
-gcroot=/nix/var/nix/gcroots/workstation-tailscaled
+gcroot=$root/nix/var/nix/gcroots/workstation-tailscaled
 state_dir=/var/lib/tailscale
 tailscaled=$TAILSCALE_PKG/bin/tailscaled
 
 say() {
 	printf 'workstation: tailscaled %s\n' "$*"
+}
+
+# must <label> <cmd …>: a mutation that has to land; a failure names it with
+# the state the probes read (state_line, below) and stops the activation
+must() {
+	label=$1
+	shift
+	"$@" || {
+		say "$label failed — $(state_line); fix it, then apply again"
+		exit 1
+	}
+}
+
+# quiet <cmd …>: the command's stdout dropped, its stderr kept — systemctl's
+# symlink lines are noise, its refusals are not
+quiet() {
+	"$@" >/dev/null
 }
 
 want=${1:-}
@@ -42,7 +66,7 @@ on | off) ;;
 esac
 
 [ "$(uname -s)" = Linux ] || exit 0
-if [ -e /etc/NIXOS ]; then
+if [ -e "$root/etc/NIXOS" ]; then
 	exit 0
 fi
 
@@ -96,9 +120,24 @@ converged() {
 		[ "$(readlink "$gcroot" 2>/dev/null)" = "$TAILSCALE_PKG" ]
 }
 
+# yesno <probe …>: a probe's answer as a word
+yesno() {
+	if "$@" >/dev/null 2>&1; then printf yes; else printf no; fi
+}
+
+# state_line: what the probes read right now — the facts behind a stopped
+# apply, in the order an operator checks them
+state_line() {
+	printf 'enabled %s, active %s, unit ours %s, gcroot -> %s' \
+		"$(yesno systemctl is-enabled -q tailscaled.service)" \
+		"$(yesno systemctl is-active -q tailscaled.service)" \
+		"$(yesno ours)" \
+		"$(readlink "$gcroot" 2>/dev/null || printf none)"
+}
+
 # --- the cheap answer: nothing to do needs no root ---------------------------
 if [ "$want" = on ]; then
-	if [ ! -d /run/systemd/system ]; then
+	if [ ! -d "$root/run/systemd/system" ]; then
 		say "provision deferred — systemd is not running here (start the daemon by hand: $tailscaled)"
 		exit 0
 	fi
@@ -131,33 +170,45 @@ if [ "$(id -u)" != 0 ]; then
 fi
 
 if [ "$want" = off ]; then
-	systemctl disable --now tailscaled.service >/dev/null 2>&1
-	rm -f "$unit" "$gcroot"
-	systemctl daemon-reload
+	must 'disabling tailscaled.service' quiet systemctl disable --now tailscaled.service
+	must 'removing the substrate unit and GC root' rm -f "$unit" "$gcroot"
+	must 'reloading systemd' systemctl daemon-reload
+	if ours || [ -e "$gcroot" ] || systemctl is-enabled -q tailscaled.service; then
+		say "retraction incomplete — $(state_line); fix it, then apply again"
+		exit 1
+	fi
 	say "stopped and removed (the substrate unit; the node state stays in $state_dir)"
 	exit 0
 fi
 
 # --- the substrate daemon ----------------------------------------------------
-mkdir -p "${gcroot%/*}" && ln -sfn "$TAILSCALE_PKG" "$gcroot"
+must 'rooting the package' mkdir -p "${gcroot%/*}"
+must 'rooting the package' ln -sfn "$TAILSCALE_PKG" "$gcroot"
 changed=0
 if ! ours || ! render | cmp -s - "$unit"; then
 	tmp=$unit.workstation.$$
 	if ! { render >"$tmp" && chmod 0644 "$tmp" && mv "$tmp" "$unit"; }; then
-		say "writing $unit failed"
+		say "writing $unit failed — $(state_line); fix it, then apply again"
 		exit 1
 	fi
 	changed=1
-	systemctl daemon-reload
+	must 'reloading systemd' systemctl daemon-reload
 fi
-systemctl enable tailscaled.service >/dev/null 2>&1
+must 'enabling tailscaled.service' quiet systemctl enable tailscaled.service
 if [ "$changed" = 1 ] || ! systemctl is-active -q tailscaled.service; then
-	if systemctl restart tailscaled.service; then
-		say "running $("$TAILSCALE_PKG/bin/tailscale" version 2>/dev/null | head -n 1) (substrate unit; state $state_dir)"
-	else
+	if ! systemctl restart tailscaled.service; then
 		say 'start failed — journalctl -u tailscaled'
 		exit 1
 	fi
+	changed=1
+fi
+# done is converged(), never a second definition of it
+if ! converged; then
+	say "provisioned but not converged — $(state_line)"
+	exit 1
+fi
+if [ "$changed" = 1 ]; then
+	say "running $("$TAILSCALE_PKG/bin/tailscale" version 2>/dev/null | head -n 1) (substrate unit; state $state_dir)"
 else
 	say 'already provisioned (substrate unit, active)'
 fi
