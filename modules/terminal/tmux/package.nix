@@ -73,11 +73,13 @@ in
         ];
       }
       ''
-        esbuild ${workspace}/test/records.test.ts \
-          --bundle --platform=node --format=esm --target=node24 \
-          --outfile=test.mjs
+        for entry in records collectors; do
+          esbuild ${workspace}/test/$entry.test.ts \
+            --bundle --platform=node --format=esm --target=node24 \
+            --outfile=$entry.mjs
+        done
         # a case that never settles fails the lane instead of hanging the build
-        node --test --test-timeout=60000 test.mjs
+        node --test --test-timeout=60000 ./*.mjs
         touch $out
       '';
 }
