@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { Command } from 'commander'
 
 import { Bus } from './bus.js'
+import { count } from './options.js'
 import { defaultSocket } from './socket.js'
 import { ENVELOPE_VERSION } from './types.js'
 import { runExec, runStream } from './subscribe.js'
@@ -33,14 +34,16 @@ program
   .description('the bus: the publishers socket, the retained topics, the consumers')
   .option('--socket <path>', 'the publishers socket')
   .option('--state <dir>', 'the state directory')
-  .option('--history-days <n>', 'the persisted history window, in days')
-  .option('--memory <n>', 'the in-memory history tail')
-  .action((options: { socket?: string; state?: string; historyDays?: string; memory?: string }) => {
+  // the retention bounds carry no fallback: the unit declares them, so a
+  // missing or unreadable count is a refusal, never a second default here
+  .requiredOption('--history-days <n>', 'the persisted history window, in days', count)
+  .requiredOption('--memory <n>', 'the in-memory history tail', count)
+  .action((options: { socket?: string; state?: string; historyDays: number; memory: number }) => {
       const bus = new Bus({
         socket: socketPath(options.socket),
         stateDir: options.state ?? process.env.WORKSTATION_PUBSUB_STATE ?? join(stateHome, 'workstation', 'pubsub'),
-        historyDays: Number(options.historyDays ?? process.env.WORKSTATION_PUBSUB_HISTORY_DAYS ?? '1'),
-        memoryLimit: Number(options.memory ?? process.env.WORKSTATION_PUBSUB_MEMORY ?? '512')
+        historyDays: options.historyDays,
+        memoryLimit: options.memory
       })
       bus.start()
       const stop = (): void => {
