@@ -134,7 +134,7 @@ in
         })
         (lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
           home.activation.ensure-tailscaled = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-            ${ensure}/bin/workstation-tailscaled ${if on then "on" else "off"} || true
+            ${ensure}/bin/workstation-tailscaled ${if on then "on" else "off"}
           '';
         })
       ];

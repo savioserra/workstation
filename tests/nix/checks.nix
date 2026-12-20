@@ -262,6 +262,37 @@ in
         mkdir -p "$out"
       '';
 
+  # the tailscaled guards: the real ensure script over a scratch root, a
+  # stubbed service manager and the generated activation
+  # (tests/nix/tailscaled-ensure.sh); the gate's PATH answers every host
+  # tool, so the wrapper carries the prelude alone
+  tailscaled-ensure =
+    let
+      ensure = (import ../../nix/lib/payload.nix { inherit lib pkgs; }).script {
+        name = "workstation-tailscaled";
+        prelude = "TAILSCALE_PKG=${pkgs.tailscale}\n";
+        file = ../../modules/network/files/tailscaled-ensure.sh;
+      };
+      activation =
+        pkgs.writeText "workstation-check-tailscaled-activation"
+          (home pkgs.stdenv.hostPlatform.system [
+            ./e2e-home.nix
+            ./e2e-selections.nix
+          ]).config.home.activation.ensure-tailscaled.data;
+    in
+    pkgs.runCommand "workstation-check-tailscaled-ensure"
+      {
+        nativeBuildInputs = [
+          pkgs.coreutils
+          pkgs.diffutils
+          pkgs.gnugrep
+        ];
+      }
+      ''
+        bash ${./tailscaled-ensure.sh} ${ensure}/bin/workstation-tailscaled ${activation}
+        mkdir -p "$out"
+      '';
+
   lazy-lock-merge =
     pkgs.runCommand "workstation-check-lazy-lock-merge"
       {
