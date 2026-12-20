@@ -12,34 +12,43 @@
     let
       ws = wsLib.capability { inherit config lib pkgs; };
       tokens = ws.themeTokens;
-      # the starlight textual themes injected into harlequin's builtin set: both
-      # the registration (textual registers every BUILTIN_THEMES entry) and the
-      # config validation (VALID_THEMES aliases the same dict) come from here;
-      # the palettes evaluate from the theme tokens in nix
+      # one injected textual theme per workstation theme: both the registration
+      # (textual registers every BUILTIN_THEMES entry) and the config validation
+      # (VALID_THEMES aliases the same dict) come from here; the palettes
+      # evaluate from the theme tokens in nix
+      textualName = t: "starlight-${t.name}";
+      # every injected name as a python string literal, so any theme name
+      # carries into the source harlequin reads
+      textualNames = lib.mapAttrsToList (_: t: builtins.toJSON (textualName t)) tokens;
       themesPy =
         let
           pyTheme =
-            name: p: dark:
-            ''"${name}": _StarlightTheme(name="${name}", primary="${p.accent}", secondary="${p.ok}", warning="${p.warn}", error="${p.err}", success="${p.ok}", accent="${p.shortcut}", foreground="${p.text}", background="${p.bg}", surface="${p.bg}", panel="${p.chrome}", dark=${
-              if dark then "True" else "False"
+            t:
+            let
+              py = builtins.toJSON (textualName t);
+              p = t.palette;
+            in
+            ''${py}: _StarlightTheme(name=${py}, primary="${p.accent}", secondary="${p.ok}", warning="${p.warn}", error="${p.err}", success="${p.ok}", accent="${p.shortcut}", foreground="${p.text}", background="${p.bg}", surface="${p.bg}", panel="${p.chrome}", dark=${
+              if t.appearance == "dark" then "True" else "False"
             }),'';
         in
-        lib.concatStringsSep "\n" [
-          "from textual.theme import Theme as _StarlightTheme"
-          "BUILTIN_THEMES.update({"
-          (pyTheme "starlight-dark" tokens.dark.palette true)
-          (pyTheme "starlight-light" tokens.light.palette false)
-          "})"
-        ];
+        lib.concatStringsSep "\n" (
+          [
+            "from textual.theme import Theme as _StarlightTheme"
+            "BUILTIN_THEMES.update({"
+          ]
+          ++ lib.mapAttrsToList (_: pyTheme) tokens
+          ++ [ "})" ]
+        );
       harlequinStarlight = pkgs.harlequin.overrideAttrs (old: {
         postPatch = (old.postPatch or "") + ''
           cat ${pkgs.writeText "starlight-harlequin-themes.py" themesPy} >> src/harlequin/colors.py
-          # the injected starlight pair is ours; the upstream consistency test keeps
+          # the injected themes are ours; the upstream consistency test keeps
           # guarding every theme harlequin ships
-          ${pkgs.gnused}/bin/sed -i 's|assert IDE_THEMES == frozenset(VALID_THEMES)|assert IDE_THEMES == frozenset(VALID_THEMES) - {"starlight-dark", "starlight-light"}|' tests/unit_tests/test_hsql.py
+          ${pkgs.gnused}/bin/sed -i 's|assert IDE_THEMES == frozenset(VALID_THEMES)|assert IDE_THEMES == frozenset(VALID_THEMES) - {${lib.concatStringsSep ", " textualNames}}|' tests/unit_tests/test_hsql.py
         '';
       });
-      # the starlight pair rides the theme tokens: without the theme domain
+      # the injected themes ride the theme tokens: without the theme domain
       # harlequin ships its own themes
       harlequinPkg = if tokens == { } then pkgs.harlequin else harlequinStarlight;
       hsqlSkill =
@@ -71,20 +80,14 @@
           consumers.harlequin = {
             file = "harlequin.toml";
             target = ".config/harlequin/config.toml";
-            # harlequin only accepts its builtin textual themes: the appearance maps
             # harlequin only accepts its registered builtin textual themes: the
-            # appearance maps onto the injected starlight pair
-            render =
-              t:
-              let
-                textual = if t.appearance == "light" then "starlight-light" else "starlight-dark";
-              in
-              ''
-                default_profile = "default"
+            # pick names this theme's injected one
+            render = t: ''
+              default_profile = "default"
 
-                [profiles.default]
-                theme = "${textual}"
-              '';
+              [profiles.default]
+              theme = ${builtins.toJSON (textualName t)}
+            '';
           };
         };
       };
