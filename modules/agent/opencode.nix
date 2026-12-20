@@ -31,7 +31,7 @@
       ];
       systemctl = "${pkgs.systemd}/bin/systemctl";
 
-      classic = lib.importJSON ./files/opencode-classic.json;
+      classic = lib.importJSON ../theme/files/opencode-classic.json;
       # one workstation theme as an OpenCode theme document: both modes on the
       # pick's hue table, the UI tokens from the roles, syntax and diffs classic's
       openCodeTheme =
