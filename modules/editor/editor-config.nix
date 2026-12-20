@@ -1,9 +1,10 @@
 # The nvim config tree: the payload plus the composed language profile
-# (lua/languages/profile.lua and each entry's plugin module), deployed
-# writable to ~/.config/nvim and pruned by the managed list.
-# An activation copy, not a home.file surface: the deployed tree stays
-# writable, and home-manager's manifest refuses a changed managed file
-# and cleans only its own links.
+# (lua/languages/profile.lua and each entry's plugin module), deployed to
+# ~/.config/nvim and pruned by the managed list.
+# An activation copy, not a home.file surface: the copy drops the store's
+# read-only modes and touches the managed paths alone, so the operator's
+# own files keep their modes; home-manager's manifest refuses a changed
+# managed file and cleans only its own links.
 { wsLib, ... }:
 {
   flake.modules.homeManager.editor =
@@ -64,7 +65,7 @@
         home.activation.deploy-nvim-config = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
           tree="$HOME/.config/nvim"
           src="${configTree}"
-          list="${config.home.homeDirectory}/.local/state/workstation/nvim-managed.list"
+          list="$HOME/.local/state/workstation/nvim-managed.list"
           # the prune: the previous deploy's managed paths dropped by this
           # tree — a fresh host carries no list and prunes nothing
           if [ -f "$list" ]; then
@@ -81,15 +82,12 @@
             done < "$list"
           fi
           mkdir -p "$tree"
-          cp -a "$src/." "$tree/"
-          # the store modes are read-only; the deployed copy must stay
-          # writable or the next apply (and the lazy-lock merge) fails
-          chmod -R u+w "$tree"
+          cp -R --no-preserve=mode "$src/." "$tree/"
           # the deployed paths are the next apply's prune set
           mkdir -p -- "$(dirname -- "$list")"
           ${pkgs.findutils}/bin/find "$src" -mindepth 1 -type f -printf '%P\n' > "$list.new"
           mv -f -- "$list.new" "$list"
-          echo "workstation: nvim config synced (${config.home.homeDirectory}/.config/nvim)"
+          echo "workstation: nvim config synced ($HOME/.config/nvim)"
         '';
       };
     };
