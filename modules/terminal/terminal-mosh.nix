@@ -1,6 +1,29 @@
-# mosh, with a wrapper whose --server sources the home-manager session vars.
+# mosh, with a wrapper whose --server sources the home-manager session vars,
+# and, on NixOS, the system's mosh-server integration (firewall range,
+# utempter) following the operator home's terminal.
 { wsLib, ... }:
+let
+  systemPlane =
+    { config, lib, ... }:
+    let
+      user = config.workstation.host.user;
+    in
+    {
+      config =
+        lib.mkIf
+          (
+            config.workstation.enable
+            && user != null
+            && config.home-manager.users.${user}.workstation.terminal.enable
+          )
+          {
+            programs.mosh.enable = true;
+          };
+    };
+in
 {
+  flake.modules.nixos.terminal = systemPlane;
+
   flake.modules.homeManager.terminal =
     {
       config,
