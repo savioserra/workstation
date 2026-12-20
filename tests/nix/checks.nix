@@ -454,6 +454,83 @@ in
         mkdir -p "$out"
       '';
 
+  # the shipped dark theme derived from the vendored OpenCode Classic
+  # document: the roles the document resolves to, the consumer files they
+  # render, the token a changed role reads, and the refusal of a reference
+  # that resolves nowhere
+  theme-classic-eval =
+    let
+      doc = lib.importJSON ../../modules/theme/files/opencode-classic.json;
+      paletteOf = document: import ../../modules/theme/classic.nix document { mode = "dark"; };
+      darkHome = home pkgs.stdenv.hostPlatform.system [ ./e2e-home.nix ];
+      tokens = darkHome.config.workstation.theme.tokens.dark;
+
+      roles = {
+        accent = "#fab283";
+        ok = "#7fd88f";
+        warn = "#f5a742";
+        err = "#e06c75";
+        chrome = "#484848";
+        text = "#eeeeee";
+        shortcut = "#9d7cd8";
+        selected_bg = "#fab283";
+        selected_fg = "#0a0a0a";
+        inactive = "#808080";
+        ramp_start = "#7fd88f";
+        ramp_mid = "#f5a742";
+        ramp_end = "#e06c75";
+        bg = "#0a0a0a";
+        muted = "#808080";
+      };
+      # each consumer's dark render by sha256: the rendered bytes, not the
+      # roles alone (`nix eval` the render to read one back)
+      renders = {
+        opencode = "572a0d341be2782791387a0d67afa8b4079360396b879331bdc7a9e1756301eb";
+        harlequin = "078817da064e7bafef94780a6c752f495cb5867752c4fa125f06f12529985e68";
+        terminalColors = "a78bd138ca68909fd9aeec08f4b438763a66182e76c0cd127e0762deaa32de54";
+      };
+      rendered = lib.mapAttrs (
+        name: _:
+        builtins.hashString "sha256" (darkHome.config.workstation.theme.consumers.${name}.render tokens)
+      ) renders;
+
+      # a UI token moved: the role that reads it follows
+      drifted = paletteOf (
+        doc
+        // {
+          base = lib.recursiveUpdate doc.base { text.feedback.warning.base = "#123456"; };
+        }
+      );
+      # a hue moved: only the roles that hop through it follow
+      hopped = paletteOf (
+        doc
+        // {
+          dark = lib.recursiveUpdate doc.dark { hue.gray."200" = "#abcdef"; };
+        }
+      );
+      dangling = paletteOf (lib.recursiveUpdate doc { base.text.base = "$hue.nope.200"; });
+    in
+    assert lib.assertMsg (
+      tokens.palette == roles
+    ) "theme-classic-eval: the dark roles read ${builtins.toJSON tokens.palette}";
+    assert lib.assertMsg (
+      rendered == renders
+    ) "theme-classic-eval: the dark consumer renders hash ${builtins.toJSON rendered}";
+    assert lib.assertMsg (
+      drifted.warn == "#123456"
+    ) "theme-classic-eval: a moved text.feedback.warning.base leaves warn ${drifted.warn}";
+    assert lib.assertMsg (
+      hopped.text == "#abcdef"
+    ) "theme-classic-eval: a moved hue.gray.200 leaves text ${hopped.text}";
+    assert lib.assertMsg (removeAttrs hopped [ "text" ] == removeAttrs roles [ "text" ])
+      "theme-classic-eval: a moved hue.gray.200 reaches ${
+        builtins.toJSON (removeAttrs hopped [ "text" ])
+      }";
+    assert lib.assertMsg (
+      !(builtins.tryEval dangling.text).success
+    ) "theme-classic-eval: text.base resolves through a hue the document lacks";
+    evalCheck "theme-classic-eval" darkHome.activationPackage.drvPath;
+
   container-e2e =
     pkgs.runCommand "workstation-check-container-e2e"
       {
