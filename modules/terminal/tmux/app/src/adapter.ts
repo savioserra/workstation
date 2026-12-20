@@ -17,6 +17,7 @@ import { hostname } from 'node:os'
 import { join } from 'node:path'
 import { Subject, auditTime, distinctUntilChanged, groupBy, mergeMap } from 'rxjs'
 
+import { collectorAction } from './collectors.js'
 import { Publisher, type Published } from './publish.js'
 // the bus's own socket discovery and claim, copied in at build time
 import { claimSocket, defaultSocket, held } from './pubsub-socket.js'
@@ -263,6 +264,7 @@ async function run(): Promise<void> {
 
   // one collector per pane; a pane piped by anything else is never touched,
   // and a collector of an earlier generation is replaced by this one
+  // (src/collectors.ts holds the decision)
   const collectorFile = join(stateDir, 'collectors')
 
   const loadCollectors = (): void => {
@@ -308,13 +310,20 @@ async function run(): Promise<void> {
     let changed = false
     for (const line of out.split('\n')) {
       if (line.length === 0) continue
-      const [pane, piped] = line.split(SEP)
+      const [pane, pipe] = line.split(SEP)
       if (pane === undefined || pane.length === 0) continue
       live.add(pane)
-      const mine = collectors.get(pane)
-      if (mine === generation) continue
-      if (piped === '1' && mine === undefined && !oldCollector(pane, socketPath)) continue
-      tmux(['pipe-pane', '-O', '-t', pane, `${generation} collect ${pane} --own ${ownPath}`])
+      const recorded = collectors.get(pane) ?? null
+      const piped = pipe === '1'
+      // the /proc scan is a scan: only where the adoption it answers is live
+      const adoptable = recorded === null && piped && oldCollector(pane, socketPath)
+      const action = collectorAction({ recorded, generation, piped, oldCollector: adoptable })
+      if (action === 'skip') continue
+      // repipe takes back a pane whose pipe went away: `-o` installs nothing
+      // over a pipe that arrived since the query, and the next pass decides
+      // on that pane again
+      const open = action === 'repipe' ? ['-O', '-o'] : ['-O']
+      tmux(['pipe-pane', ...open, '-t', pane, `${generation} collect ${pane} --own ${ownPath}`])
       collectors.set(pane, generation)
       changed = true
     }
