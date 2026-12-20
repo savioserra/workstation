@@ -1,4 +1,4 @@
-# The native NixOS leg: the host identity, mosh, nix-ld and the machine's
+# The native NixOS leg: the host identity, nix-ld and the machine's
 # home plane through home-manager. Applied by nix/flake/legs.nix with
 # importApply; WSL adds hosts/linux/wsl.nix.
 {
@@ -11,7 +11,6 @@
   nixpkgs.pkgs = pkgs;
 
   workstation.enable = true;
-  programs.mosh.enable = true;
   # mise-managed prebuilt toolchains exec through nix-ld
   programs.nix-ld = {
     enable = true;
