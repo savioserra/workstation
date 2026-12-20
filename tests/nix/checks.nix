@@ -40,6 +40,47 @@ in
   mac-leg-eval = evalCheck "mac-leg-eval" legs.mac.config.system.build.toplevel.drvPath;
   home-legs-eval = evalCheck "home-legs-eval" legs.home.activationPackage.drvPath;
 
+  # the control: the NixOS leg's terminal carries the system's mosh-server
+  # integration
+  linux-terminal-mosh-eval =
+    let
+      moshRange = {
+        from = 60000;
+        to = 61000;
+      };
+      inherit (legs.linux) config;
+    in
+    assert lib.assertMsg config.programs.mosh.enable
+      "linux-terminal-mosh-eval: programs.mosh.enable is off on the NixOS leg";
+    assert lib.assertMsg (lib.elem moshRange config.networking.firewall.allowedUDPPortRanges)
+      "linux-terminal-mosh-eval: the mosh UDP range is not open on the NixOS leg";
+    evalCheck "linux-terminal-mosh-eval" config.system.build.toplevel.drvPath;
+
+  # the terminal off on the operator home: the NixOS leg keeps no mosh-server
+  # integration behind it
+  linux-minus-terminal-eval =
+    let
+      leg = legs.linux.extendModules {
+        modules = [
+          (
+            { config, ... }:
+            {
+              home-manager.users.${config.workstation.host.user}.workstation.terminal.enable = false;
+            }
+          )
+        ];
+      };
+    in
+    assert lib.assertMsg (
+      !leg.config.programs.mosh.enable
+    ) "linux-minus-terminal-eval: programs.mosh.enable holds with the operator home's terminal off";
+    assert lib.assertMsg (
+      !lib.any (range: range.from == 60000) leg.config.networking.firewall.allowedUDPPortRanges
+    ) "linux-minus-terminal-eval: the mosh UDP range stays open with the operator home's terminal off";
+    assert lib.assertMsg (!(leg.config.security.wrappers ? utempter))
+      "linux-minus-terminal-eval: the utempter wrapper stays declared with the operator home's terminal off";
+    evalCheck "linux-minus-terminal-eval" leg.config.system.build.toplevel.drvPath;
+
   # the theme domain off: a consumer guards its theme contribution, so the
   # home leg still evaluates without the tokens
   home-minus-theme-eval =
