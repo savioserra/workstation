@@ -20,6 +20,7 @@
   # (its owner stays on)
   workstation.routines.teardown.e2eKept = {
     owner = "editor";
+    key = "e2eKept";
     body = ''
       mkdir -p "$HOME/.cache" && echo "teardown e2eKept" >>"$HOME/.cache/e2e-routines.log"
     '';
