@@ -60,12 +60,13 @@ in
         ];
       }
       ''
-        for test in bus subscribe watch; do
+        for test in bus socket subscribe watch; do
           esbuild ${workspace}/test/$test.test.ts \
             --bundle --platform=node --format=esm --target=node24 \
             --outfile=$test.test.mjs
         done
-        node --test bus.test.mjs subscribe.test.mjs watch.test.mjs
+        # a case that never settles fails the lane instead of hanging the build
+        node --test --test-timeout=60000 bus.test.mjs socket.test.mjs subscribe.test.mjs watch.test.mjs
         touch $out
       '';
 }

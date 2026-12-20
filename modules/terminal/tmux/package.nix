@@ -10,6 +10,13 @@ let
     version = "1.0.0";
     src = ./app;
     inherit npmDepsHash;
+    # the bus's own socket discovery and claim, from the pubsub app's source:
+    # the adapter binds its socket by the same rules, and the bundle, the
+    # typecheck and the tests all read this one file
+    postPatch = ''
+      cp ${../../pubsub/app/src/socket.ts} src/pubsub-socket.ts
+      chmod u+w src/pubsub-socket.ts
+    '';
     buildPhase = ''
       runHook preBuild
       runHook postBuild
@@ -69,7 +76,8 @@ in
         esbuild ${workspace}/test/records.test.ts \
           --bundle --platform=node --format=esm --target=node24 \
           --outfile=test.mjs
-        node --test test.mjs
+        # a case that never settles fails the lane instead of hanging the build
+        node --test --test-timeout=60000 test.mjs
         touch $out
       '';
 }

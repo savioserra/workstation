@@ -2,11 +2,10 @@
 // a subscriber connection, which sends its patterns once and then reads the
 // matching envelopes. One subscription, one server: subscribing opens the
 // socket, unsubscribing closes it.
-import { existsSync, mkdirSync, unlinkSync } from 'node:fs'
 import { createServer, type Socket } from 'node:net'
-import { dirname } from 'node:path'
 import { Observable } from 'rxjs'
 
+import { claimSocket, held } from './socket.js'
 import type { Published } from './types.js'
 
 export type Incoming =
@@ -32,9 +31,6 @@ const parseSubscribe = (value: unknown): string[] | null => {
 
 export const listen = (path: string): Observable<Incoming> =>
   new Observable<Incoming>((subscriber) => {
-    mkdirSync(dirname(path), { recursive: true })
-    if (existsSync(path)) unlinkSync(path)
-
     const server = createServer((socket: Socket) => {
       let buffer = ''
       let subscribed = false
@@ -65,9 +61,24 @@ export const listen = (path: string): Observable<Incoming> =>
         }
       })
     })
-    server.listen(path)
+
+    // a bind that loses the race to another instance is a refusal too: the
+    // path stays as it is, the claim's probe is never repeated
+    server.on('error', (error: NodeJS.ErrnoException) =>
+      subscriber.error(error.code === 'EADDRINUSE' ? held(path) : error)
+    )
+
+    // the claim decides whether there is a path to bind at all
+    let closed = false
+    claimSocket(path).then(
+      () => {
+        if (!closed) server.listen(path)
+      },
+      (error: Error) => subscriber.error(error)
+    )
 
     return () => {
+      closed = true
       server.close()
     }
   })

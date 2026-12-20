@@ -11,13 +11,15 @@
 // with one attached, tmux ended the active pane's shell when a terminal
 // client attached (the pane's process exited 0 while the client was live).
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { connect, createServer, type Socket } from 'node:net'
 import { hostname } from 'node:os'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { Subject, auditTime, distinctUntilChanged, groupBy, mergeMap } from 'rxjs'
 
 import { Publisher, type Published } from './publish.js'
+// the bus's own socket discovery and claim, copied in at build time
+import { claimSocket, defaultSocket, held } from './pubsub-socket.js'
 import { Records, parseReport } from './records.js'
 import { Scanner } from './scan.js'
 import type { AgentState, ClientState, PaneState, ServerState } from './types.js'
@@ -54,9 +56,8 @@ const parseArgs = (argv: string[]): Args => {
 }
 
 const { positional, flags } = parseArgs(process.argv.slice(2))
-const runtimeDir = process.env.XDG_RUNTIME_DIR ?? `/run/user/${process.pid}`
-const busPath = flags.get('--bus') ?? process.env.WORKSTATION_PUBSUB_SOCKET ?? join(runtimeDir, 'workstation', 'pubsub.sock')
-const ownPath = flags.get('--own') ?? join(runtimeDir, 'workstation', 'tmux-adapter.sock')
+const busPath = flags.get('--bus') ?? process.env.WORKSTATION_PUBSUB_SOCKET ?? defaultSocket('pubsub.sock')
+const ownPath = flags.get('--own') ?? defaultSocket('tmux-adapter.sock')
 const tmuxPath = flags.get('--tmux') ?? process.env.WORKSTATION_TMUX_SOCKET ?? ''
 const stateDir =
   flags.get('--state') ??
@@ -84,13 +85,17 @@ if (command === 'event') {
   })
   client.on('error', () => process.exit(0))
 } else if (command === 'run') {
-  run()
+  // a refusal to claim the adapter's own socket is one line and a non-zero exit
+  run().catch((error: Error) => {
+    console.error(error.message)
+    process.exit(1)
+  })
 } else {
   console.error(USAGE)
   process.exit(2)
 }
 
-function run(): void {
+async function run(): Promise<void> {
   const tmuxArgs = (args: string[]): string[] => (tmuxPath.length > 0 ? ['-S', tmuxPath, ...args] : args)
 
   // no server yet, or one that went away: an empty answer, never a crash
@@ -331,8 +336,7 @@ function run(): void {
   }
 
   // the collectors' and hooks' socket: one line per call, nothing read back
-  mkdirSync(dirname(ownPath), { recursive: true })
-  if (existsSync(ownPath)) unlinkSync(ownPath)
+  await claimSocket(ownPath)
   const own = createServer((socket: Socket) => {
     let buffer = ''
     socket.setEncoding('utf8')
@@ -353,6 +357,11 @@ function run(): void {
         applyOutput(line.slice(0, space), Buffer.from(line.slice(space + 1), 'base64').toString('utf8'))
       }
     })
+  })
+  // a bind that loses the race to another adapter is a refusal, not a replace
+  own.on('error', (error: NodeJS.ErrnoException) => {
+    console.error(error.code === 'EADDRINUSE' ? held(ownPath).message : error.message)
+    process.exit(1)
   })
   own.listen(ownPath)
 

@@ -7,15 +7,23 @@ import { join } from 'node:path'
 import { Command } from 'commander'
 
 import { Bus } from './bus.js'
+import { defaultSocket } from './socket.js'
 import { ENVELOPE_VERSION } from './types.js'
 import { runExec, runStream } from './subscribe.js'
 import { watchStream } from './watch.js'
 
-const runtimeDir = process.env.XDG_RUNTIME_DIR ?? `/run/user/${process.pid}`
 const stateHome = process.env.XDG_STATE_HOME ?? join(process.env.HOME ?? '/', '.local', 'state')
 
 const socketPath = (option: string | undefined): string =>
-  option ?? process.env.WORKSTATION_PUBSUB_SOCKET ?? join(runtimeDir, 'workstation', 'pubsub.sock')
+  option ?? process.env.WORKSTATION_PUBSUB_SOCKET ?? defaultSocket('pubsub.sock')
+
+// every refusal — no runtime dir to derive, a socket another instance holds, a
+// path that is not a socket — reaches the top as a throw: one line on stderr
+// and a non-zero exit, never a stack and never a half-started bus
+process.on('uncaughtException', (error: Error) => {
+  console.error(error.message)
+  process.exit(1)
+})
 
 const program = new Command()
 program.name('workstation-pubsub').description('the workstation pubsub bus')

@@ -1,0 +1,3 @@
+# The bus's socket helper: copied from the pubsub app's source at build time
+# (modules/terminal/tmux/package.nix), never a second copy in the tree.
+src/pubsub-socket.ts
