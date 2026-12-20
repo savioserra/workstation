@@ -19,7 +19,7 @@ test('this generation keeps the collector it recorded on a piped pane', () => {
 })
 
 test('this generation takes back a pane it recorded whose pipe went away', () => {
-  assert.equal(action({ recorded: GENERATION, piped: false }), 'repipe')
+  assert.equal(action({ recorded: GENERATION, piped: false }), 'pipe')
 })
 
 test('a collector of an earlier generation is replaced by this one', () => {
@@ -37,3 +37,4 @@ test('a collector of the earlier bridge is adopted', () => {
 test('a pane with no pipe and nothing recorded is piped', () => {
   assert.equal(action({ recorded: null, piped: false }), 'pipe')
 })
+

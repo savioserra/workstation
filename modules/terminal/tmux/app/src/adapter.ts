@@ -319,11 +319,7 @@ async function run(): Promise<void> {
       const adoptable = recorded === null && piped && oldCollector(pane, socketPath)
       const action = collectorAction({ recorded, generation, piped, oldCollector: adoptable })
       if (action === 'skip') continue
-      // repipe takes back a pane whose pipe went away: `-o` installs nothing
-      // over a pipe that arrived since the query, and the next pass decides
-      // on that pane again
-      const open = action === 'repipe' ? ['-O', '-o'] : ['-O']
-      tmux(['pipe-pane', ...open, '-t', pane, `${generation} collect ${pane} --own ${ownPath}`])
+      tmux(['pipe-pane', '-O', '-t', pane, `${generation} collect ${pane} --own ${ownPath}`])
       collectors.set(pane, generation)
       changed = true
     }
