@@ -293,6 +293,36 @@ in
         mkdir -p "$out"
       '';
 
+  # the terminal's OSC passthrough: the real payload with the module's own
+  # inputs, over a scratch home and a pseudo-terminal
+  # (tests/nix/terminal-colors.sh) — nothing stubbed
+  terminal-colors =
+    let
+      colors = (import ../../nix/lib/payload.nix { inherit lib pkgs; }).script {
+        name = "workstation-terminal-colors";
+        inputs = [
+          pkgs.coreutils
+          pkgs.gnused
+          pkgs.tmux
+        ];
+        file = ../../modules/terminal/files/workstation-terminal-colors.sh;
+      };
+    in
+    pkgs.runCommand "workstation-check-terminal-colors"
+      {
+        nativeBuildInputs = [
+          pkgs.coreutils
+          pkgs.gnugrep
+          pkgs.gnused
+          # the pty the payload needs to paint at all
+          pkgs.util-linux
+        ];
+      }
+      ''
+        bash ${./terminal-colors.sh} ${colors}/bin/workstation-terminal-colors
+        mkdir -p "$out"
+      '';
+
   lazy-lock-merge =
     pkgs.runCommand "workstation-check-lazy-lock-merge"
       {
