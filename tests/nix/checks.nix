@@ -183,6 +183,55 @@ in
       passAsFile = [ "refusal" ];
     } ''mkdir -p "$out" && mv "$refusalPath" "$out/refusal"'';
 
+  # a teardown under a domain-level owner: the registry refuses an unkeyed
+  # one, read from the failing assertions, and holds for a member-level owner
+  # or a key
+  teardown-keys-eval =
+    let
+      probeHome =
+        probe:
+        home pkgs.stdenv.hostPlatform.system (
+          [
+            ./e2e-home.nix
+            ./assertions-held.nix
+          ]
+          ++ lib.optional (probe != null) { workstation.routines.teardown.probe = probe; }
+        );
+      failures =
+        homeConfig:
+        map (entry: entry.message) (
+          lib.filter (entry: !entry.assertion) (lib.concatLists homeConfig.options.assertions.definitions)
+        );
+      refusals =
+        homeConfig:
+        lib.filter (message: lib.hasInfix "a teardown under a domain-level owner carries a key" message) (
+          failures homeConfig
+        );
+      unkeyed = probeHome {
+        owner = "agent";
+        body = "true";
+      };
+      member = probeHome {
+        owner = "agent/orca";
+        body = "true";
+      };
+      keyed = probeHome {
+        owner = "agent";
+        key = "probe";
+        body = "true";
+      };
+      routineFailures = lib.filter (lib.hasPrefix "workstation.routines:") (failures (probeHome null));
+    in
+    assert lib.assertMsg (lib.any (lib.hasInfix "teardown.probe (owner agent)") (refusals unkeyed))
+      "teardown-keys-eval: an unkeyed teardown owned by a domain reaches the failing assertions ${lib.concatStringsSep " | " (failures unkeyed)}";
+    assert lib.assertMsg (refusals member == [ ])
+      "teardown-keys-eval: a member-level owner is refused the key (${lib.concatStringsSep " | " (refusals member)})";
+    assert lib.assertMsg (refusals keyed == [ ])
+      "teardown-keys-eval: a keyed domain-level owner is refused (${lib.concatStringsSep " | " (refusals keyed)})";
+    assert lib.assertMsg (routineFailures == [ ])
+      "teardown-keys-eval: the e2e home's own routines fail (${lib.concatStringsSep " | " routineFailures})";
+    evalCheck "teardown-keys-eval" keyed.activationPackage.drvPath;
+
   # the retention bounds: the options refuse a negative window or ring, and
   # take the 0 that disables either one
   pubsub-bounds-eval =

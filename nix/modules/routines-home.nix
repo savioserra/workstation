@@ -85,6 +85,10 @@ let
   badOwners = lib.mapAttrsToList (name: t: "teardown.${name} (owner ${t.owner})") (
     lib.filterAttrs (_: t: !(builtins.elem t.owner paths)) cfg.teardown
   );
+
+  badKeys = lib.mapAttrsToList (name: t: "teardown.${name} (owner ${t.owner})") (
+    lib.filterAttrs (_: t: !(lib.hasInfix "/" t.owner) && t.key == null) cfg.teardown
+  );
 in
 {
   options.workstation = {
@@ -101,7 +105,7 @@ in
               key = lib.mkOption {
                 type = lib.types.nullOr lib.types.str;
                 default = null;
-                description = "The identity of the state the teardown undoes: it also runs when no incoming teardown of the same owner carries this key (the state moved). Null: the owner's departure only.";
+                description = "The identity of the state the teardown undoes: it also runs when no incoming teardown of the same owner carries this key (the state moved). Null: the owner's departure only — a domain-level owner (a path with no member) takes a key, since the domain stays on while one of its features leaves.";
               };
               body = lib.mkOption {
                 type = lib.types.lines;
@@ -137,6 +141,10 @@ in
       {
         assertion = badOwners == [ ];
         message = "workstation.routines: a teardown's owner is a capability path with an enable (workstation selected lists them): ${lib.concatStringsSep ", " badOwners}";
+      }
+      {
+        assertion = badKeys == [ ];
+        message = "workstation.routines: a teardown under a domain-level owner carries a key, or it never runs when only one of the domain's features leaves: ${lib.concatStringsSep ", " badKeys}";
       }
     ];
     workstation.switch.routines = tree;
