@@ -13,9 +13,13 @@ seq=$(printf '%s' "$(cat "$file")")
 [ -n "$seq" ] || exit 0
 if [ -t 1 ]; then
 	# our own terminal; through tmux when a pane owns it
-	# (ESC P tmux; ESC <sequences> BEL ESC \)
+	# ESC P tmux; <payload, every ESC doubled> ESC \
 	if [ -n "${TMUX-}" ]; then
-		printf '\033Ptmux;\033%s\033\134' "$seq"
+		# the payload carries an OSC per sequence: tmux reads a doubled
+		# ESC as one, so every ESC doubles, the wrapper's own stays single
+		esc=$(printf '\033')
+		inner=$(printf '%s' "$seq" | sed "s/$esc/$esc$esc/g")
+		printf '\033Ptmux;%s\033\134' "$inner"
 	else
 		printf '%s' "$seq"
 	fi

@@ -20,6 +20,7 @@
         name = "workstation-terminal-colors";
         inputs = [
           pkgs.coreutils
+          pkgs.gnused
           pkgs.tmux
         ];
         file = ./files/workstation-terminal-colors.sh;
