@@ -109,15 +109,15 @@
         };
 
         historyDays = lib.mkOption {
-          type = lib.types.int;
+          type = lib.types.ints.unsigned;
           default = 1;
-          description = "The persisted history window; older events leave the log.";
+          description = "The persisted history window in days; older events leave the log. 0 disables it.";
         };
 
         memoryEvents = lib.mkOption {
-          type = lib.types.int;
+          type = lib.types.ints.unsigned;
           default = 512;
-          description = "The in-memory history tail; older events leave the ring.";
+          description = "The in-memory history tail; older events leave the ring. 0 disables it.";
         };
       };
 

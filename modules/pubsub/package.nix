@@ -21,10 +21,6 @@ let
       runHook postInstall
     '';
   };
-in
-{
-  inherit workspace;
-
   # one ESM file, node at runtime
   app =
     pkgs.runCommand "workstation-pubsub"
@@ -42,6 +38,9 @@ in
         makeWrapper ${pkgs.nodejs}/bin/node $out/bin/workstation-pubsub \
           --add-flags $out/lib/pubsub/main.js
       '';
+in
+{
+  inherit workspace app;
 
   typecheck =
     pkgs.runCommand "workstation-pubsub-typecheck" { nativeBuildInputs = [ pkgs.nodejs ]; }
@@ -58,15 +57,17 @@ in
           pkgs.esbuild
           pkgs.nodejs
         ];
+        # the CLI cases spawn the shipped bundle, never a second one
+        WORKSTATION_PUBSUB_BUNDLE = "${app}/lib/pubsub/main.js";
       }
       ''
-        for test in bus socket subscribe watch; do
+        for test in bus options socket subscribe watch; do
           esbuild ${workspace}/test/$test.test.ts \
             --bundle --platform=node --format=esm --target=node24 \
             --outfile=$test.test.mjs
         done
         # a case that never settles fails the lane instead of hanging the build
-        node --test --test-timeout=60000 bus.test.mjs socket.test.mjs subscribe.test.mjs watch.test.mjs
+        node --test --test-timeout=60000 bus.test.mjs options.test.mjs socket.test.mjs subscribe.test.mjs watch.test.mjs
         touch $out
       '';
 }

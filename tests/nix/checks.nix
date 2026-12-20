@@ -125,6 +125,38 @@ in
       passAsFile = [ "refusal" ];
     } ''mkdir -p "$out" && mv "$refusalPath" "$out/refusal"'';
 
+  # the retention bounds: the options refuse a negative window or ring, and
+  # take the 0 that disables either one
+  pubsub-bounds-eval =
+    let
+      bounded =
+        selection:
+        (home pkgs.stdenv.hostPlatform.system [
+          ./e2e-home.nix
+          selection
+        ]).config.workstation.pubsub;
+      refuses =
+        option: !(builtins.tryEval (bounded { workstation.pubsub.${option} = -1; }).${option}).success;
+      disabled = bounded {
+        workstation.pubsub.historyDays = 0;
+        workstation.pubsub.memoryEvents = 0;
+      };
+    in
+    assert lib.assertMsg (refuses "historyDays")
+      "pubsub-bounds-eval: workstation.pubsub.historyDays takes -1";
+    assert lib.assertMsg (refuses "memoryEvents")
+      "pubsub-bounds-eval: workstation.pubsub.memoryEvents takes -1";
+    assert lib.assertMsg (disabled.historyDays == 0 && disabled.memoryEvents == 0)
+      "pubsub-bounds-eval: 0 does not reach the bus (historyDays ${toString disabled.historyDays}, memoryEvents ${toString disabled.memoryEvents})";
+    evalCheck "pubsub-bounds-eval"
+      (home pkgs.stdenv.hostPlatform.system [
+        ./e2e-home.nix
+        {
+          workstation.pubsub.historyDays = 0;
+          workstation.pubsub.memoryEvents = 0;
+        }
+      ]).activationPackage.drvPath;
+
   e2e-home = e2eHome ./e2e-selections.nix;
   e2e-minus-go-home = e2eHome ./e2e-selections-minus-go.nix;
   e2e-driver = pkgs.callPackage ./e2e.nix {
