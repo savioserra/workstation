@@ -10,10 +10,9 @@
 # | 4 | writes delegate to workstation-switch; an uncaptured machine refuses; no driver fails closed |
 # | 5 | add/remove: grammar, report row, baseline refusal; hosts/local/machine.json settings edited, pruned, apply offered |
 # | 6 | init/setup: placeholders filled from detection, set fields kept, the detected system reconciled, convergence byte-identical, cancel writes nothing |
-# | 6d | the memory dialog: off/local/remote recorded, the exposure asked with the network on, tailnet peers offered, a non-http(s) URL refused, skipped with the agent off; OpenCode on the tailnet; Orca on the machine |
+# | 6d | the memory dialog: off/local/remote recorded, the exposure asked with the network on, tailnet peers offered, a non-http(s) URL refused, skipped with the agent off; OpenCode on the tailnet |
 # | 8 | the write plane switches the resolved checkout only |
 # | 10 | theme: delegates to workstation-theme anywhere (args unchanged); no switcher fails closed naming the fix |
-# | 11 | join: every two reachable hosts paired both ways, idempotent, a stale pairing re-paired, unreachable and non-linux/macOS peers left out, named destinations only when given, no pairing code printed; no Orca fails closed naming the fix |
 set -eu
 progname='shim-dispatch.sh'
 repo_root=$(CDPATH='' cd -P "$(dirname "$0")/../.." && pwd -P)
@@ -378,7 +377,7 @@ WORKSTATION_NO_APPLY=1 WORKSTATION_FLAKE=$init "$shim" init >/dev/null 2>"$root/
 grep -q 'missing (unexpected tree)' "$root/err" || fail 'the missing-template refusal must name it'
 
 # 6c — a fresh capture's first activation: canonical keys, explicit legs,
-# privileged system rebuilds, and no join or applied message after a failure
+# privileged system rebuilds, and no applied message after a failure
 mkdir -p "$root/activation" "$root/darwin-drv/bin" "$root/operator-home"
 cat >"$root/activation/activate" <<STUB
 #!/bin/sh
@@ -483,17 +482,9 @@ cat >"$stub_dir/tailscale" <<'STUB'
 [ -n "${STUB_TS:-}" ] || exit 1
 cat "$STUB_TS"
 STUB
-cat >"$stub_dir/orca" <<STUB
-#!/bin/sh
-printf 'orca %s\n' "\$*" >> '$root/stub.log'
-case "\${1:-} \${2:-}" in
-'status --json') printf '{"result":{"runtime":{"state":"ready"}}}\n' ;;
-*) exit 98 ;;
-esac
-STUB
 chmod +x "$root/activation/activate" "$root/darwin-drv/bin/darwin-rebuild" \
 	"$stub_dir/whiptail" "$stub_dir/uname" "$stub_dir/id" "$stub_dir/sudo" \
-	"$stub_dir/nixos-rebuild" "$stub_dir/tailscale" "$stub_dir/orca"
+	"$stub_dir/nixos-rebuild" "$stub_dir/tailscale"
 cat >"$root/empty-ts.json" <<'JSON'
 {"Self":{"DNSName":"self.example.ts.net.","OS":"linux"},"Peer":{}}
 JSON
@@ -504,7 +495,7 @@ fresh_init() {
 	mkdir -p "$fa/hosts/template"
 	printf 'hosts/local/\n' >"$fa/.gitignore"
 	printf '{ }\n' >"$fa/flake.nix"
-	printf '%s\n' '{"host":"TEMPLATE","user":"TEMPLATE","home":"/home/TEMPLATE","settings":{"workstation":{"agent":{"orca":{"enable":true}}}}}' >"$fa/hosts/template/machine.json"
+	printf '%s\n' '{"host":"TEMPLATE","user":"TEMPLATE","home":"/home/TEMPLATE","settings":{}}' >"$fa/hosts/template/machine.json"
 	if [ -n "$module_marker" ]; then
 		mkdir -p "$fa/hosts/local"
 		printf '{ ... }: { } # %s\n' "$module_marker" >"$fa/hosts/local/nixos.nix"
@@ -554,9 +545,7 @@ setup_failure() {
 	fresh_init "$case_name"
 }
 
-assert_no_join_or_applied() {
-	grep -q '^orca ' "$root/stub.log" && fail "$case_name must not call Orca join"
-	grep -q 'workstation: join' "$root/init.out" "$root/init.err" && fail "$case_name must not print join output"
+assert_no_applied() {
 	grep -q 'workstation: applied' "$root/init.out" "$root/init.err" && fail "$case_name must not print applied"
 	return 0
 }
@@ -565,13 +554,13 @@ assert_no_build() {
 		fail "$case_name reached a build"
 	grep -Eq 'activation attempted|rebuild attempted|darwin-rebuild ' "$root/stub.log" &&
 		fail "$case_name reached activation or rebuild"
-	assert_no_join_or_applied
+	assert_no_applied
 }
 limited_path() {
 	limited=$root/$1
 	exclude=$2
 	mkdir -p "$limited"
-	for tool in cat cp env git grep id mkdir mktemp mv nix nixos-rebuild orca rm sed sh sudo tailscale tr uname whiptail; do
+	for tool in cat cp env git grep id mkdir mktemp mv nix nixos-rebuild rm sed sh sudo tailscale tr uname whiptail; do
 		[ "$tool" != "$exclude" ] || continue
 		tool_path=$(command -v "$tool" 2>/dev/null) || fail "limited PATH needs $tool"
 		ln -s "$tool_path" "$limited/$tool"
@@ -645,8 +634,6 @@ for row in \
 		grep -q 'every later update is: workstation apply --system$' "$root/init.out" || fail "$leg must recommend a system apply"
 		;;
 	esac
-	expect_log 'orca status --json'
-	grep -q 'join: 0 paired, 0 already paired, 0 failed' "$root/init.out" || fail "$leg success must join after activation"
 	grep -q 'workstation: applied' "$root/init.out" || fail "$leg must report the applied first switch"
 done
 
@@ -679,7 +666,6 @@ if [ -z "${SHIM_INIT_LEG:-}" ]; then
 	expect_log 'darwin rebuild ran'
 	grep -Eq 'homeConfigurations|activation attempted|nixos-rebuild ' "$root/stub.log" && fail 'Darwin must use only its system plane'
 	grep -q 'every later update is: workstation apply --system$' "$root/init.out" || fail 'Darwin must recommend a system apply'
-	expect_log 'orca status --json'
 	grep -q 'workstation: applied' "$root/init.out" || fail 'Darwin must report the applied first switch'
 
 	setup_failure keys-failure nixos 1000 '{"home":"testuser@keys-failure-host","system":"keys-failure-host"}'
@@ -729,14 +715,14 @@ if [ -z "${SHIM_INIT_LEG:-}" ]; then
 	run_init
 	[ "$rc" -ne 0 ] || fail 'a home build failure must stop init'
 	grep -q 'activation attempted' "$root/stub.log" && fail 'a failed home build must not activate'
-	assert_no_join_or_applied
+	assert_no_applied
 
 	setup_failure system-build-failure nixos 1000 '{"home":"testuser@system-build-failure-host","system":"system-build-failure-host"}'
 	system_build_fail=1
 	run_init
 	[ "$rc" -ne 0 ] || fail 'a system build failure must stop init'
 	grep -q 'rebuild attempted' "$root/stub.log" && fail 'a failed system build must not rebuild'
-	assert_no_join_or_applied
+	assert_no_applied
 
 	setup_failure home-activation-failure home 1000 '{"home":"testuser@home-activation-failure-host","system":null}'
 	activation_fail=1
@@ -744,7 +730,7 @@ if [ -z "${SHIM_INIT_LEG:-}" ]; then
 	[ "$rc" -ne 0 ] || fail 'a home activation failure must stop init'
 	expect_log 'activation attempted'
 	grep -q 'activation ran' "$root/stub.log" && fail 'a failed activation must not report success'
-	assert_no_join_or_applied
+	assert_no_applied
 
 	setup_failure system-rebuild-failure nixos 1000 '{"home":"testuser@system-rebuild-failure-host","system":"system-rebuild-failure-host"}'
 	rebuild_fail=1
@@ -752,10 +738,10 @@ if [ -z "${SHIM_INIT_LEG:-}" ]; then
 	[ "$rc" -ne 0 ] || fail 'a system rebuild failure must stop init'
 	expect_log 'rebuild attempted'
 	grep -q 'rebuild ran' "$root/stub.log" && fail 'a failed rebuild must not report success'
-	assert_no_join_or_applied
+	assert_no_applied
 fi
 
-rm -f "$stub_dir/uname" "$stub_dir/id" "$stub_dir/sudo" "$stub_dir/nixos-rebuild" "$stub_dir/orca"
+rm -f "$stub_dir/uname" "$stub_dir/id" "$stub_dir/sudo" "$stub_dir/nixos-rebuild"
 printf '#!/bin/sh\nexit 1\n' >"$stub_dir/whiptail"
 printf '#!/bin/sh\nexit 1\n' >"$stub_dir/tailscale"
 
@@ -825,7 +811,6 @@ case $kind in
 	case $prompt in
 	*'Serve it'*) [ "${STUB_EXPOSE:-}" = 1 ] ;;
 	*'Serve OpenCode'*) [ "${STUB_OC:-}" = 1 ] ;;
-	*'Orca on this machine'*) [ "${STUB_ORCA:-}" = 1 ] ;;
 	*) exit 1 ;;
 	esac
 	exit
@@ -885,7 +870,7 @@ machine "$mm" '{"host":"memhost","user":"testuser","home":"/home/testuser","syst
 : >"$root/menu.log"
 STUB_LOG=$root/menu.log WORKSTATION_NO_APPLY=1 WORKSTATION_FLAKE=$mm "$shim" setup >/dev/null 2>&1 || fail 'setup with the agent off must not ask the memory'
 [ "$(mem)" = '"absent"' ] || fail "the agent off must leave the memory unset (got: $(mem))"
-grep -q -e 'Agent memory' -e 'Serve OpenCode' -e 'Orca on this machine' "$root/menu.log" && fail 'the agent off must ask neither the memory, OpenCode on the tailnet nor Orca'
+grep -q -e 'Agent memory' -e 'Serve OpenCode' "$root/menu.log" && fail 'the agent off must ask neither the memory nor OpenCode on the tailnet'
 machine "$mm" '{"host":"memhost","user":"root","home":"/root","system":"x86_64-linux","settings":{}}'
 STUB_MENU=local WORKSTATION_NO_APPLY=1 WORKSTATION_FLAKE=$mm "$shim" setup >/dev/null 2>&1 || fail 'a local memory for a root user must succeed'
 [ "$(mem)" = '{"enable":true,"mode":"local"}' ] || fail "a root user must get the local memory (got: $(mem))"
@@ -911,11 +896,6 @@ STUB_MENU=off STUB_OC=1 STUB_TS=$root/ts.json WORKSTATION_NO_APPLY=1 WORKSTATION
 [ "$(oc)" = '{"expose":true}' ] || fail "yes must record OpenCode on the tailnet (got: $(oc))"
 STUB_MENU=off WORKSTATION_NO_APPLY=1 WORKSTATION_FLAKE=$mm "$shim" setup >/dev/null 2>&1 || fail 'setup with OpenCode off the tailnet must succeed'
 [ "$(oc)" = '"absent"' ] || fail "no must return OpenCode to its default (got: $(oc))"
-orcasel() { q "$mm" '.settings.workstation.agent.orca // "absent" | tojson'; }
-STUB_MENU=off STUB_ORCA=1 STUB_TS=$root/ts.json WORKSTATION_NO_APPLY=1 WORKSTATION_FLAKE=$mm "$shim" setup >/dev/null 2>&1 || fail 'setup with Orca must succeed'
-[ "$(orcasel)" = '{"enable":true}' ] || fail "yes must record Orca on the machine (got: $(orcasel))"
-STUB_MENU=off WORKSTATION_NO_APPLY=1 WORKSTATION_FLAKE=$mm "$shim" setup >/dev/null 2>&1 || fail 'setup without Orca must succeed'
-[ "$(orcasel)" = '"absent"' ] || fail "no must return Orca to its default (got: $(orcasel))"
 printf '#!/bin/sh\nexit 1\n' >"$stub_dir/tailscale"
 printf '#!/bin/sh\nexit 1\n' >"$stub_dir/whiptail"
 
@@ -975,95 +955,7 @@ rc=0
 [ "$rc" = 2 ] || fail "theme without the switcher must exit 2 (got $rc)"
 grep -q 'workstation add theme' "$root/err" || fail 'the missing-switcher failure must name the fix'
 
-# 11 — join: every two reachable hosts paired both ways over stub ssh, idempotent,
-# a stale pairing paired again, an unreachable peer skipped, no code printed
-js=$root/join
-mkdir -p "$js"
-cat >"$stub_dir/tailscale" <<'STUB'
-#!/bin/sh
-h=${ORCA_STUB_HOST:-a}
-cat <<JSON
-{
-  "Self": {"ID": "n$h", "HostName": "$h", "DNSName": "$h.example.ts.net.", "OS": "linux"},
-  "Peer": {
-    "pb": {"DNSName": "b.example.ts.net.", "OS": "linux", "Online": true},
-    "pc": {"DNSName": "c.example.ts.net.", "OS": "macOS", "Online": true},
-    "pd": {"DNSName": "d.example.ts.net.", "OS": "iOS", "Online": true},
-    "pe": {"DNSName": "e.example.ts.net.", "OS": "linux", "Online": false}
-  }
-}
-JSON
-STUB
-cat >"$stub_dir/ssh" <<'STUB'
-#!/bin/sh
-while [ $# -gt 0 ]; do
-	case $1 in -o) shift 2 ;; *) break ;; esac
-done
-h=${1#*@}
-h=${h%%.*}
-case " ${STUB_SSH_DOWN:-} " in *" $h "*) exit 255 ;; esac
-ORCA_STUB_HOST=$h exec sh -s
-STUB
-cat >"$stub_dir/orca" <<'STUB'
-#!/bin/sh
-h=${ORCA_STUB_HOST:-a}
-s=$ORCA_STUB_STATE/$h
-mkdir -p "$s/env"
-printf '%s %s\n' "$h" "$*" >>"$ORCA_STUB_STATE/calls"
-arg() { while [ $# -gt 1 ]; do [ "$1" = "$want" ] && { printf '%s' "$2"; return; }; shift; done; }
-case "$1 $2" in
-'status --json') printf '{\n  "result": {\n    "runtime": {\n      "state": "ready"\n    }\n  }\n}\n' ;;
-'status --environment')
-	if [ "$(cat "$s/env/$3" 2>/dev/null)" = valid ]; then c=connected; else c=disconnected; fi
-	printf '{"ok": true, "result": {"runtime": {"connectionState": "%s"}}}\n' "$c"
-	;;
-'environment list')
-	printf '{"result": {"environments": ['
-	sep=''
-	for f in "$s"/env/*; do [ -e "$f" ] || continue; printf '%s{"name": "%s"}' "$sep" "${f##*/}"; sep=','; done
-	printf ']}}\n'
-	;;
-'pair --json')
-	n=$(($(cat "$s/count" 2>/dev/null || echo 0) + 1))
-	echo "$n" >"$s/count"
-	printf '{"result": {"pairingUrl": "orca://pair?co=%s-%s"}}\n' "$h" "$n"
-	;;
-'environment add')
-	want=--name; name=$(arg "$@")
-	want=--pairing-code; code=$(arg "$@")
-	case $code in "orca://pair?co=$name-"*) echo valid >"$s/env/$name"; echo '{"ok": true}' ;; *) echo '{"ok": false}' ;; esac
-	;;
-'environment rm') rm -f "$s/env/$4"; echo '{"ok": true}' ;;
-esac
-STUB
-chmod +x "$stub_dir/tailscale" "$stub_dir/ssh" "$stub_dir/orca"
-saved() { for f in "$js/state/$1/env"/*; do [ -e "$f" ] && printf '%s ' "${f##*/}"; done; }
-export ORCA_STUB_STATE="$js/state"
-out=$("$shim" join 2>&1) || fail "join over reachable peers must succeed (got: $out)"
-printf '%s\n' "$out" | grep -q 'join: 6 paired, 0 already paired, 0 failed' || fail "join must pair every two hosts both ways (got: $out)"
-[ "$(saved a)$(saved b)$(saved c)" = 'b c a c a b ' ] || fail "each host must save the other two (got: a=$(saved a) b=$(saved b) c=$(saved c))"
-[ -z "$(saved d)$(saved e)" ] || fail 'join must leave non-linux/macOS and offline peers out'
-printf '%s\n' "$out" | grep -q 'orca://' && fail 'join must never print a pairing code'
-out=$("$shim" join 2>&1) || fail "a converged join must succeed (got: $out)"
-printf '%s\n' "$out" | grep -q 'join: 0 paired, 6 already paired, 0 failed' || fail "a converged join must pair nothing (got: $out)"
-echo stale >"$js/state/b/env/c"
-out=$("$shim" join 2>&1) || fail "join over a stale pairing must succeed (got: $out)"
-printf '%s\n' "$out" | grep -q 'b -> c paired' || fail "a stale pairing must be paired again (got: $out)"
-printf '%s\n' "$out" | grep -q 'join: 1 paired, 5 already paired' || fail "only the stale pairing must move (got: $out)"
-rm -rf "$js/state"
-out=$(STUB_SSH_DOWN=c "$shim" join 2>&1) || fail "join with an unreachable peer must succeed (got: $out)"
-printf '%s\n' "$out" | grep -q 'c.example.ts.net skipped — unreachable' || fail "an unreachable peer must be named as skipped (got: $out)"
-printf '%s\n' "$out" | grep -q 'join: 2 paired, 0 already paired, 0 failed' || fail "the reachable hosts must still pair (got: $out)"
-rm -rf "$js/state"
-out=$("$shim" join b.example.ts.net 2>&1) || fail "join with a named destination must succeed (got: $out)"
-[ "$(saved a)$(saved b)$(saved c)" = 'b a ' ] || fail "a named destination must limit the join to it (got: a=$(saved a) b=$(saved b) c=$(saved c))"
-rm -f "$stub_dir/orca"
-rc=0
-HOME=$js "$shim" join 2>"$root/err" || rc=$?
-[ "$rc" = 2 ] || fail "join without Orca must exit 2 (got $rc)"
-grep -q 'workstation add agent/orca' "$root/err" || fail 'join without Orca must name the fix'
-unset ORCA_STUB_STATE
 printf '#!/bin/sh\nexit 1\n' >"$stub_dir/tailscale"
 rm -f "$stub_dir/ssh"
 
-echo "$progname: OK (dispatch, resolution order, delegation, fail-closed, selection, init, switch-checkout, theme and join paths all hold)"
+echo "$progname: OK (dispatch, resolution order, delegation, fail-closed, selection, init, switch-checkout and theme paths all hold)"

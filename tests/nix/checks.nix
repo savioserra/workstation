@@ -212,7 +212,7 @@ in
         body = "true";
       };
       member = probeHome {
-        owner = "agent/orca";
+        owner = "agent/memory";
         body = "true";
       };
       keyed = probeHome {

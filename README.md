@@ -53,7 +53,6 @@ workstation rollback         # back to the previous generation
 workstation add <path>       # turn a capability on  (workstation remove ...)
 workstation selected         # this machine's rows: on, off, baseline
 workstation setup             # the inquiry again: answers prefilled, languages and memory re-asked
-workstation join             # pair Orca here with every reachable machine, both ways
 workstation status           # the declared inventory
 workstation theme <name>     # pick a theme (`theme list` shows them): nvim follows
 workstation help             # the full contract
@@ -87,24 +86,6 @@ the background server stays up and answers at
 | --- | --- |
 | pair a phone (the OpenCode app scans the QR) or a browser | `opencode pair --url https://<node>.<tailnet>.ts.net` |
 | the server's address and state | `opencode service status` |
-
-## Orca across machines
-
-Orca, the IDE for parallel agents, `agent/orca`, off by default; `workstation
-init` and `workstation setup` (network on) ask it. Every machine that runs it
-carries the same three pieces: the app, the `orca` CLI and a server on the
-tailnet; the app opens windows of the machine's own server, and each machine
-reaches every other one as a remote server.
-
-| Step | Command |
-| --- | --- |
-| pair the machines, every two both ways (after the switch; init runs it) | `workstation join` |
-| a machine the tailnet name does not reach over ssh | `workstation join <user>@<host>` |
-| this machine's server and its saved machines | `orca status`, `orca environment list` |
-| a phone | `orca pair --mobile` |
-
-Agents in Orca's terminals run with the login shell's PATH, so OpenCode there
-carries its Hindsight memory.
 
 ## Boundaries
 
