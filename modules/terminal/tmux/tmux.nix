@@ -265,6 +265,34 @@
             }
           );
 
+          launchd.agents.workstation-tmux-adapter = ws.whenOn "pubsub" (
+            lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
+              enable = true;
+              config = {
+                ProgramArguments = [
+                  "${pkg.adapter}/bin/workstation-tmux-adapter"
+                  "run"
+                  "--bus"
+                  config.workstation.pubsub.socketPath
+                  "--own"
+                  "${config.xdg.stateHome}/workstation/tmux-adapter.sock"
+                  "--state"
+                  "${config.xdg.stateHome}/workstation/tmux-adapter"
+                ];
+                EnvironmentVariables = {
+                  HOME = config.home.homeDirectory;
+                  XDG_STATE_HOME = config.xdg.stateHome;
+                  WORKSTATION_HOST = hostLabel;
+                };
+                RunAtLoad = true;
+                KeepAlive = true;
+                ThrottleInterval = 1;
+                StandardOutPath = "${config.home.homeDirectory}/Library/Logs/workstation-tmux-adapter.log";
+                StandardErrorPath = "${config.home.homeDirectory}/Library/Logs/workstation-tmux-adapter.log";
+              };
+            }
+          );
+
           workstation.routines.activate.tmuxAdapterRestart = ws.whenOn "pubsub" (
             lib.mkIf pkgs.stdenv.hostPlatform.isLinux ''
               if ${pkgs.systemd}/bin/systemctl --user is-active --quiet workstation-tmux-adapter.service 2>/dev/null; then

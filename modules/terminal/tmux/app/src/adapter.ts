@@ -57,12 +57,11 @@ const parseArgs = (argv: string[]): Args => {
 }
 
 const { positional, flags } = parseArgs(process.argv.slice(2))
+const stateHome = process.env.XDG_STATE_HOME ?? join(process.env.HOME ?? '/root', '.local', 'state')
 const busPath = flags.get('--bus') ?? process.env.WORKSTATION_PUBSUB_SOCKET ?? defaultSocket('pubsub.sock')
 const ownPath = flags.get('--own') ?? defaultSocket('tmux-adapter.sock')
 const tmuxPath = flags.get('--tmux') ?? process.env.WORKSTATION_TMUX_SOCKET ?? ''
-const stateDir =
-  flags.get('--state') ??
-  join(process.env.XDG_STATE_HOME ?? join(process.env.HOME ?? '/root', '.local', 'state'), 'workstation', 'tmux-adapter')
+const stateDir = flags.get('--state') ?? join(stateHome, 'workstation', 'tmux-adapter')
 const pollMs = Number(flags.get('--poll') ?? POLL_MS)
 
 const command = positional[0]
@@ -288,7 +287,8 @@ async function run(): Promise<void> {
   // first run, so a pane it piped is not left with a collector that writes
   // nowhere; any other pipe is never touched
   const oldCollector = (pane: string, socketPath: string): boolean => {
-    if (socketPath.length === 0) return false
+    // the collector is Linux-only: darwin has no /proc
+    if (socketPath.length === 0 || process.platform !== 'linux') return false
     for (const entry of readdirSync('/proc')) {
       if (!/^\d+$/.test(entry)) continue
       try {

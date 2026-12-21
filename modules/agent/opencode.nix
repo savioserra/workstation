@@ -75,7 +75,7 @@
         );
       themeReload = ws.script {
         name = "workstation-opencode-theme-reload";
-        inputs = [
+        inputs = lib.optionals pkgs.stdenv.hostPlatform.isLinux [
           pkgs.coreutils
           pkgs.gawk
         ];

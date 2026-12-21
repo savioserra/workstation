@@ -97,6 +97,27 @@ test('discovery: a declared runtime dir is taken as it stands', () => {
   assert.equal(seen.socket, join(declared, 'workstation', 'pubsub.sock'))
 })
 
+test('discovery: darwin resolves the state home and ignores the runtime dir', () => {
+  const state = scratch('darwin-state')
+  const runtime = scratch('darwin-runtime')
+  const original = process.platform
+  const previousState = process.env.XDG_STATE_HOME
+  const previousRuntime = process.env.XDG_RUNTIME_DIR
+  process.env.XDG_STATE_HOME = state
+  process.env.XDG_RUNTIME_DIR = runtime
+  Object.defineProperty(process, 'platform', { value: 'darwin' })
+  try {
+    assert.equal(runtimeDir(), state)
+    assert.equal(defaultSocket('pubsub.sock'), join(state, 'workstation', 'pubsub.sock'))
+  } finally {
+    Object.defineProperty(process, 'platform', { value: original })
+    if (previousState === undefined) delete process.env.XDG_STATE_HOME
+    else process.env.XDG_STATE_HOME = previousState
+    if (previousRuntime === undefined) delete process.env.XDG_RUNTIME_DIR
+    else process.env.XDG_RUNTIME_DIR = previousRuntime
+  }
+})
+
 test('claim: a missing path is claimed and the bus binds on it', async () => {
   const dir = scratch('missing')
   const socket = join(dir, 'workstation', 'pubsub.sock')

@@ -8,7 +8,7 @@
 # | `workstation-pubsub exec` / `stream` | a consumer's subscription: one process per event, or one long-lived process |
 # | `workstation.pubsub.consumers` | the handlers that subscribe, by name; each is a unit of its own |
 # | `workstation.pubsub.publishers` | the domains' publishers, declared with the types they emit |
-# | `workstation.pubsub.enable` | the legs that carry a runtime: linux; no macOS runtime yet (the bus and its consumers are systemd user units) |
+# | runtime | systemd user units on linux, launchd agents on darwin |
 { wsLib, ... }:
 {
   flake.modules.homeManager.pubsub =
@@ -22,6 +22,14 @@
       ws = wsLib.capability { inherit config lib pkgs; };
       cfg = config.workstation.pubsub;
       pkg = import ./package.nix { inherit pkgs; };
+      isDarwin = pkgs.stdenv.hostPlatform.isDarwin;
+      darwinSocket = "${config.xdg.stateHome}/workstation/pubsub.sock";
+      darwinState = "${config.xdg.stateHome}/workstation/pubsub";
+      darwinLogs = "${config.home.homeDirectory}/Library/Logs";
+      darwinEnv = {
+        HOME = config.home.homeDirectory;
+        XDG_STATE_HOME = config.xdg.stateHome;
+      };
 
       # a consumer is a unit of its own: it attaches to the bus and
       # subscribes, so adding one never restarts the bus
@@ -50,8 +58,8 @@
       }) cfg.consumers;
     in
     ws.capability [ "pubsub" ] {
-      description = "the workstation pubsub bus (linux; no macOS runtime yet)";
-      default = pkgs.stdenv.hostPlatform.isLinux;
+      description = "the workstation pubsub bus";
+      default = true;
       options = {
         program = lib.mkOption {
           type = lib.types.package;
@@ -108,6 +116,14 @@
           description = "The bus's publishers by name; the bus itself owns only the socket.";
         };
 
+        socketPath = lib.mkOption {
+          type = lib.types.nullOr lib.types.str;
+          readOnly = true;
+          default = if isDarwin then darwinSocket else null;
+          defaultText = lib.literalMD "null on linux (the systemd unit's runtime directory), the state home's `workstation/pubsub.sock` on darwin";
+          description = "The bus's concrete socket path on legs without a session runtime; null on linux where systemd expands `%t`.";
+        };
+
         historyDays = lib.mkOption {
           type = lib.types.ints.unsigned;
           default = 1;
@@ -123,15 +139,6 @@
 
       config = lib.mkMerge [
         {
-          # the bus and every consumer are systemd user units: a darwin leg
-          # carries no runtime to switch on
-          assertions = [
-            {
-              assertion = !pkgs.stdenv.hostPlatform.isDarwin;
-              message = "workstation.pubsub: no Darwin runtime yet (the bus and its consumers are systemd user units) — leave it off on macOS";
-            }
-          ];
-
           home.packages = [
             pkg.app
           ]
@@ -140,8 +147,7 @@
           );
         }
 
-        # the units and the restart read a systemd the assertion above leaves
-        # to the linux legs
+        # the units and the restart read a systemd: linux legs only
         (lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
           # the bus holds no user state: a switch restarts it so the running
           # process is the generation's
@@ -173,6 +179,61 @@
               Install.WantedBy = [ "default.target" ];
             };
           };
+        })
+
+        # the bus and every consumer are launchd agents on darwin: no session
+        # runtime, so they share the state home's socket
+        (lib.mkIf isDarwin {
+          launchd.agents =
+            lib.mapAttrs' (name: consumer: {
+              name = "workstation-pubsub-${name}";
+              value = {
+                enable = true;
+                config = {
+                  ProgramArguments = [
+                    "${pkg.app}/bin/workstation-pubsub"
+                    (if consumer.kind == "stream" then "stream" else "exec")
+                    "--socket"
+                    darwinSocket
+                    "--events"
+                    (lib.concatStringsSep "," consumer.events)
+                    "--"
+                  ]
+                  ++ consumer.command;
+                  EnvironmentVariables = darwinEnv;
+                  RunAtLoad = true;
+                  KeepAlive = true;
+                  ThrottleInterval = 1;
+                  StandardOutPath = "${darwinLogs}/workstation-pubsub-${name}.log";
+                  StandardErrorPath = "${darwinLogs}/workstation-pubsub-${name}.log";
+                };
+              };
+            }) cfg.consumers
+            // {
+              workstation-pubsub = {
+                enable = true;
+                config = {
+                  ProgramArguments = [
+                    "${pkg.app}/bin/workstation-pubsub"
+                    "run"
+                    "--socket"
+                    darwinSocket
+                    "--state"
+                    darwinState
+                    "--history-days"
+                    (toString cfg.historyDays)
+                    "--memory"
+                    (toString cfg.memoryEvents)
+                  ];
+                  EnvironmentVariables = darwinEnv;
+                  RunAtLoad = true;
+                  KeepAlive = true;
+                  ThrottleInterval = 1;
+                  StandardOutPath = "${darwinLogs}/workstation-pubsub.log";
+                  StandardErrorPath = "${darwinLogs}/workstation-pubsub.log";
+                };
+              };
+            };
         })
       ];
     };

@@ -13,6 +13,7 @@
       ws = wsLib.capability { inherit config lib pkgs; };
       cfg = config.workstation.theme;
       home = config.home.homeDirectory;
+      isDarwin = pkgs.stdenv.hostPlatform.isDarwin;
 
       themeTree = pkgs.linkFarm "workstation-themes" (
         lib.concatLists (
@@ -45,9 +46,12 @@
           # the owner-declared program works in the activation's minimal
           # PATH; with the pubsub capability off its absent socket no-ops
           PUBSUB=${config.workstation.pubsub.program}/bin/workstation-pubsub
+          ${lib.optionalString isDarwin ''
+            PUBSUB_SOCKET=${lib.escapeShellArg config.workstation.pubsub.socketPath}
+          ''}
           publish_changed() {
             name=$(picked) || return 0
-            "$PUBSUB" publish theme.changed "{\"name\":\"$name\"}" --source theme || true
+            "$PUBSUB" publish ${lib.optionalString isDarwin ''--socket "$PUBSUB_SOCKET" ''}theme.changed "{\"name\":\"$name\"}" --source theme || true
           }
         '';
         file = ./files/workstation-theme.sh;

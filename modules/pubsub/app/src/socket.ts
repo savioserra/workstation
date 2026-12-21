@@ -17,8 +17,14 @@ const unclaimable = (path: string, reason: string): Error =>
 export const held = (path: string): Error =>
   new Error(`workstation-pubsub: ${path} is held by a live server — refusing a second instance`)
 
+// the shared state directory: darwin has no login-session runtime directory,
+// so the state home is the one place the bus, consumers and adapter agree on
+const stateHome = (): string =>
+  process.env.XDG_STATE_HOME ?? join(process.env.HOME ?? '/', '.local', 'state')
+
 // the login session's runtime directory: the uid owns it, never the pid
 export const runtimeDir = (): string => {
+  if (process.platform === 'darwin') return stateHome()
   const declared = process.env.XDG_RUNTIME_DIR
   if (declared !== undefined) return declared
   const uid = process.getuid?.()
