@@ -22,9 +22,11 @@
         rev = "d8c5c2924c557835f984dd44eb71315b897bc4f5";
         hash = "sha256-++FpnS/N9OHGhWjnD/Q0Dhwd+S3wNRr7R9ArZKBwpwA=";
       };
-      tmux2k = pkgs.runCommand "tmux2k-workstation" { } ''
+      tmux2k = pkgs.runCommand "tmux2k-workstation" { nativeBuildInputs = [ pkgs.patch ]; } ''
         cp -r ${tmux2kSrc} $out
         chmod -R u+w $out
+        patch -d $out -p1 < ${./files/tmux2k.patch}
+        install -m 0755 ${./files/2k.tmux} $out/2k.tmux
         install -m 0755 ${./files/tmux2k-theme-switch.sh} $out/plugins/theme-switch.sh
       '';
 
@@ -74,10 +76,11 @@
       # the pubsub side: the adapter publishes what the panes report and what
       # the server says, the render consumer draws it
       pkg = import ./package.nix { inherit pkgs; };
-      # a pick re-reads the managed config in the running server: its options,
-      # the pick (its source-file), the tmux2k run; tmux with stdin off the
-      # tty: no terminfo load for $TERM, which the darwin activation sets to
-      # unknown
+      # a pick re-reads the theme's tmux options in the running server and
+      # redraws the bar: the theme file's options, then tmux2k in the
+      # background; one tmux client call, and no server is started when none
+      # runs; tmux with stdin off the tty: no terminfo load for $TERM, which
+      # the darwin activation sets to unknown
       themeReload = pkgs.writeShellApplication {
         name = "workstation-tmux-theme-reload";
         runtimeInputs = [ pkgs.jq ];
@@ -85,10 +88,9 @@
           read -r envelope || exit 0
           THEME=$(printf '%s' "$envelope" | jq -r '.data.name // empty')
           [ -n "$THEME" ] || exit 0
-          export THEME
-          if ${pkgs.tmux}/bin/tmux has-session </dev/null 2>/dev/null; then
-            ${pkgs.tmux}/bin/tmux source-file "$HOME/.tmux.conf" </dev/null 2>/dev/null || true
-          fi
+          ${pkgs.tmux}/bin/tmux has-session \
+            \; source-file "$HOME/.local/state/workstation/theme/current/tmux.conf" \
+            \; run-shell -b "$HOME/.tmux/plugins/tmux2k/2k.tmux" </dev/null 2>/dev/null || true
         '';
       };
       notifyFlag = if config.workstation.terminal.tmux.notify then "1" else "0";

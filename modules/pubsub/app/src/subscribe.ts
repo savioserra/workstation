@@ -1,7 +1,7 @@
-// The consumer wrappers: a subscriber connection feeding a command — exec runs
-// one process per event, in publication order; stream keeps one process and
-// pipes every envelope to it. Neither owns the bus: they attach, and the unit
-// that runs them restarts them.
+// The consumer wrappers: a subscriber connection feeding a command — exec
+// spawns one process per event without waiting for earlier handlers; stream
+// keeps one process and pipes every envelope to it. Neither owns the bus: they
+// attach, and the unit that runs them restarts them.
 import { spawn } from 'node:child_process'
 import { connect } from 'node:net'
 import { createInterface } from 'node:readline'
@@ -25,27 +25,20 @@ const subscribe = (socket: string, patterns: string[], onLine: (line: string) =>
   client.on('close', onClose)
 }
 
-// one process per event, the envelope on stdin, the next event after it
-// closes; the exit status is not read
+// one process per event, its envelope on stdin; an event never waits for an
+// earlier handler and the exit status is not read
 export const runExec = ({ socket, patterns, command, onClose = () => process.exit(0) }: Wrapper): void => {
   const [program, ...args] = command
   if (program === undefined) return
-  let chain: Promise<void> = Promise.resolve()
   subscribe(
     socket,
     patterns,
     (line) => {
-      chain = chain.then(
-        () =>
-          new Promise<void>((resolve) => {
-            const child = spawn(program, args, { stdio: ['pipe', 'inherit', 'inherit'] })
-            child.on('error', () => resolve())
-            child.on('close', () => resolve())
-            // a handler that exits without reading must not take the wrapper down
-            child.stdin.on('error', () => {})
-            child.stdin.end(`${line}\n`)
-          })
-      )
+      const child = spawn(program, args, { stdio: ['pipe', 'inherit', 'inherit'] })
+      child.on('error', () => {})
+      // a handler that exits without reading must not take the wrapper down
+      child.stdin.on('error', () => {})
+      child.stdin.end(`${line}\n`)
     },
     onClose
   )

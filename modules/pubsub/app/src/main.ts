@@ -123,7 +123,7 @@ const command = (argv: string[]): string[] => argv.filter((argument) => argument
 
 program
   .command('exec')
-  .description('subscribe and run one process per event, in publication order')
+  .description('subscribe and run one process per event, concurrently')
   .option('--socket <path>', 'the bus socket')
   .option('--events <patterns>', 'comma-separated patterns; every event by default')
   .argument('[command...]', 'the handler, after --')

@@ -37,7 +37,7 @@ const publish = (socket: string, payload: unknown): Promise<void> =>
 
 const ids = (body: string): string[] => [...body.matchAll(/"id":"([^"]+)"/g)].map((match) => match[1] ?? '')
 
-test('exec: one process per event, in publication order, its patterns only', async () => {
+test('exec: one process per event, its patterns only', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'pubsub-exec-'))
   const socket = join(dir, 'pubsub.sock')
   const out = join(dir, 'exec.ndjson')
@@ -55,7 +55,47 @@ test('exec: one process per event, in publication order, its patterns only', asy
     await publish(socket, { type: 'theme.changed', source: 'test', id: 'theme', data: null })
     await until(() => read(out).includes('"second"'), 'both events')
 
-    assert.deepEqual(ids(read(out)), ['warm', 'first', 'second'])
+    assert.deepEqual(ids(read(out)).sort(), ['first', 'second', 'warm'])
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    assert.equal(read(out).includes('"theme"'), false)
+  } finally {
+    running.stop()
+  }
+})
+
+test('exec: an event does not wait for an earlier handler', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'pubsub-exec-concurrent-'))
+  const socket = join(dir, 'pubsub.sock')
+  const out = join(dir, 'exec.log')
+  const running = new Bus({ socket, stateDir: join(dir, 'state'), historyDays: 1, memoryLimit: 16 })
+  running.start()
+  await bound(socket)
+  try {
+    runExec({
+      socket,
+      patterns: ['agent.*'],
+      command: [
+        '/bin/sh',
+        '-c',
+        `line=$(cat); echo "start $line" >> ${out}; sleep 0.5; echo "end $line" >> ${out}`
+      ],
+      onClose: () => {}
+    })
+    await publish(socket, { type: 'agent.state', source: 'test', id: 'warm', data: null })
+    await until(() => read(out).includes('start '), 'the subscription')
+
+    await publish(socket, { type: 'agent.state', source: 'test', id: 'first', data: null })
+    await publish(socket, { type: 'agent.state', source: 'test', id: 'second', data: null })
+    await until(() => (read(out).match(/^end /gm) ?? []).length === 3, 'both handlers')
+
+    const log = read(out).trim().split('\n')
+    const indexOf = (prefix: string, id: string): number =>
+      log.findIndex((entry) => entry.startsWith(`${prefix} `) && entry.includes(`"${id}"`))
+    const warmEnd = indexOf('end', 'warm')
+    // both later handlers ran while warm was still sleeping: no serial queue
+    assert.ok(warmEnd > indexOf('start', 'warm'))
+    assert.ok(indexOf('start', 'first') > 0 && indexOf('start', 'first') < warmEnd)
+    assert.ok(indexOf('start', 'second') > 0 && indexOf('start', 'second') < warmEnd)
   } finally {
     running.stop()
   }

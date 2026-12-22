@@ -27,7 +27,6 @@ let
       {
         nativeBuildInputs = [
           pkgs.esbuild
-          pkgs.makeWrapper
         ];
       }
       ''
@@ -35,8 +34,15 @@ let
         esbuild ${workspace}/src/main.ts \
           --bundle --platform=node --format=esm --target=node24 \
           --outfile=$out/lib/pubsub/main.js
-        makeWrapper ${pkgs.nodejs}/bin/node $out/bin/workstation-pubsub \
-          --add-flags $out/lib/pubsub/main.js
+        sed \
+          -e "s|@NODE@|${pkgs.nodejs}/bin/node|g" \
+          -e "s|@MAIN@|$out/lib/pubsub/main.js|g" \
+          -e "s|@JQ@|${pkgs.jq}/bin/jq|g" \
+          -e "s|@SOCAT@|${pkgs.socat}/bin/socat|g" \
+          -e "s|@ID@|${pkgs.coreutils}/bin/id|g" \
+          -e "s|@DARWIN@|${if pkgs.stdenv.hostPlatform.isDarwin then "1" else "0"}|g" \
+          ${./files/workstation-pubsub.sh} >$out/bin/workstation-pubsub
+        chmod 0755 $out/bin/workstation-pubsub
       '';
 in
 {
@@ -57,17 +63,18 @@ in
           pkgs.esbuild
           pkgs.nodejs
         ];
-        # the CLI cases spawn the shipped bundle, never a second one
+        # the CLI cases spawn the shipped bundle and CLI, never a second one
         WORKSTATION_PUBSUB_BUNDLE = "${app}/lib/pubsub/main.js";
+        WORKSTATION_PUBSUB_BIN = "${app}/bin/workstation-pubsub";
       }
       ''
-        for test in bus options socket subscribe watch; do
+        for test in bus options publish socket subscribe watch; do
           esbuild ${workspace}/test/$test.test.ts \
             --bundle --platform=node --format=esm --target=node24 \
             --outfile=$test.test.mjs
         done
         # a case that never settles fails the lane instead of hanging the build
-        node --test --test-timeout=60000 bus.test.mjs options.test.mjs socket.test.mjs subscribe.test.mjs watch.test.mjs
+        node --test --test-timeout=60000 bus.test.mjs options.test.mjs publish.test.mjs socket.test.mjs subscribe.test.mjs watch.test.mjs
         touch $out
       '';
 }

@@ -1,0 +1,625 @@
+--- a/main.sh
++++ b/main.sh
+@@ -9,46 +9,48 @@
+-refresh_rate=$(get_tmux_option "@tmux2k-refresh-rate" 5)
+-show_powerline=$(get_tmux_option "@tmux2k-show-powerline" true)
+-l_sep=$(get_tmux_option "@tmux2k-left-sep" )
+-r_sep=$(get_tmux_option "@tmux2k-right-sep" )
+-wl_sep=$(get_tmux_option "@tmux2k-window-list-left-sep" )
+-wr_sep=$(get_tmux_option "@tmux2k-window-list-right-sep" )
+-window_list_alignment=$(get_tmux_option "@tmux2k-window-list-alignment" 'absolute-centre')
+-window_list_format=$(get_tmux_option "@tmux2k-window-list-format" '#I:#W')
+-window_list_flags=$(get_tmux_option "@tmux2k-window-list-flags" true)
+-window_list_compact=$(get_tmux_option "@tmux2k-window-list-compact" false)
+-IFS=' ' read -r -a lplugins <<<"$(get_tmux_option '@tmux2k-left-plugins' 'session git cwd')"
+-IFS=' ' read -r -a rplugins <<<"$(get_tmux_option '@tmux2k-right-plugins' 'cpu ram storage volume battery network time')"
+-theme=$(get_tmux_option "@tmux2k-theme" 'default')
+-icons_only=$(get_tmux_option "@tmux2k-icons-only" false)
+-
+-white=$(get_tmux_option "@tmux2k-white" '#ffffff')
+-gray=$(get_tmux_option "@tmux2k-dark-gray" '#3f3f4f')
+-black=$(get_tmux_option "@tmux2k-black" '#000000')
+-
+-light_blue=$(get_tmux_option "@tmux2k-light-blue" '#11dddd')
+-blue=$(get_tmux_option "@tmux2k-blue" '#1688f0')
+-dark_blue=$(get_tmux_option "@tmux2k-dark-blue" '#0000CD')
+-
+-light_green=$(get_tmux_option "@tmux2k-light-green" '#ccffcc')
+-green=$(get_tmux_option "@tmux2k-green" '#3dd50a')
+-dark_green=$(get_tmux_option "@tmux2k-dark-green" '#006400')
+-
+-light_orange=$(get_tmux_option "@tmux2k-light-orange" '#FFA07a')
+-orange=$(get_tmux_option "@tmux2k-orange" '#FFA500')
+-dark_orange=$(get_tmux_option "@tmux2k-dark-orange" '#FF4500')
+-
+-light_pink=$(get_tmux_option "@tmux2k-light-pink" '#FFB6C1')
+-pink=$(get_tmux_option "@tmux2k-pink" '#FF69B4')
+-dark_pink=$(get_tmux_option "@tmux2k-dark-pink" '#FF1493')
+-
+-light_purple=$(get_tmux_option "@tmux2k-light-purple" '#DDA0DD')
+-purple=$(get_tmux_option "@tmux2k-purple" '#bf58ff')
+-dark_purple=$(get_tmux_option "@tmux2k-dark-purple" '#4b0082')
+-
+-light_red=$(get_tmux_option "@tmux2k-light-red" '#ff4a6a')
+-red=$(get_tmux_option "@tmux2k-red" '#ff1f1f')
+-dark_red=$(get_tmux_option "@tmux2k-dark-red" '#800000')
+-
+-light_yellow=$(get_tmux_option "@tmux2k-light-yellow" '#fffacd')
+-yellow=$(get_tmux_option "@tmux2k-yellow" '#ffd21a')
+-dark_yellow=$(get_tmux_option "@tmux2k-dark-yellow" '#b8860b')
++_tmux2k_option "@tmux2k-refresh-rate" 5 refresh_rate
++_tmux2k_option "@tmux2k-show-powerline" true show_powerline
++_tmux2k_option "@tmux2k-left-sep"  l_sep
++_tmux2k_option "@tmux2k-right-sep"  r_sep
++_tmux2k_option "@tmux2k-window-list-left-sep"  wl_sep
++_tmux2k_option "@tmux2k-window-list-right-sep"  wr_sep
++_tmux2k_option "@tmux2k-window-list-alignment" 'absolute-centre' window_list_alignment
++_tmux2k_option "@tmux2k-window-list-format" '#I:#W' window_list_format
++_tmux2k_option "@tmux2k-window-list-flags" true window_list_flags
++_tmux2k_option "@tmux2k-window-list-compact" false window_list_compact
++_tmux2k_option '@tmux2k-left-plugins' 'session git cwd' _tmux2k_split
++IFS=' ' read -r -a lplugins <<<"$_tmux2k_split"
++_tmux2k_option '@tmux2k-right-plugins' 'cpu ram storage volume battery network time' _tmux2k_split
++IFS=' ' read -r -a rplugins <<<"$_tmux2k_split"
++_tmux2k_option "@tmux2k-theme" 'default' theme
++_tmux2k_option "@tmux2k-icons-only" false icons_only
++
++_tmux2k_option "@tmux2k-white" '#ffffff' white
++_tmux2k_option "@tmux2k-dark-gray" '#3f3f4f' gray
++_tmux2k_option "@tmux2k-black" '#000000' black
++
++_tmux2k_option "@tmux2k-light-blue" '#11dddd' light_blue
++_tmux2k_option "@tmux2k-blue" '#1688f0' blue
++_tmux2k_option "@tmux2k-dark-blue" '#0000CD' dark_blue
++
++_tmux2k_option "@tmux2k-light-green" '#ccffcc' light_green
++_tmux2k_option "@tmux2k-green" '#3dd50a' green
++_tmux2k_option "@tmux2k-dark-green" '#006400' dark_green
++
++_tmux2k_option "@tmux2k-light-orange" '#FFA07a' light_orange
++_tmux2k_option "@tmux2k-orange" '#FFA500' orange
++_tmux2k_option "@tmux2k-dark-orange" '#FF4500' dark_orange
++
++_tmux2k_option "@tmux2k-light-pink" '#FFB6C1' light_pink
++_tmux2k_option "@tmux2k-pink" '#FF69B4' pink
++_tmux2k_option "@tmux2k-dark-pink" '#FF1493' dark_pink
++
++_tmux2k_option "@tmux2k-light-purple" '#DDA0DD' light_purple
++_tmux2k_option "@tmux2k-purple" '#bf58ff' purple
++_tmux2k_option "@tmux2k-dark-purple" '#4b0082' dark_purple
++
++_tmux2k_option "@tmux2k-light-red" '#ff4a6a' light_red
++_tmux2k_option "@tmux2k-red" '#ff1f1f' red
++_tmux2k_option "@tmux2k-dark-red" '#800000' dark_red
++
++_tmux2k_option "@tmux2k-light-yellow" '#fffacd' light_yellow
++_tmux2k_option "@tmux2k-yellow" '#ffd21a' yellow
++_tmux2k_option "@tmux2k-dark-yellow" '#b8860b' dark_yellow
+@@ -92 +94,4 @@
+-    [ -z "$plugin_name" ] && return
++    if [ -z "$plugin_name" ]; then
++        _plugin_colors=""
++        return
++    fi
+@@ -94 +99 @@
+-    get_tmux_option "@tmux2k-${plugin_name}-colors" "$default_colors"
++    _tmux2k_option "@tmux2k-${plugin_name}-colors" "$default_colors" _plugin_colors
+@@ -98,2 +103,2 @@
+-    IFS=' ' read -r -a colors <<<"$(get_plugin_colors "$1")"
+-    return "${colors[0]}"
++    get_plugin_colors "$1"
++    printf '%s\n' "${_plugin_colors%% *}"
+@@ -105,24 +110,24 @@
+-        black=$(get_tmux_option "@tmux2k-black" '#eff1f5')
+-        gray=$(get_tmux_option "@tmux2k-gray" '#ccd0da')
+-        white=$(get_tmux_option "@tmux2k-white" '#4c4f69')
+-        light_blue=$(get_tmux_option "@tmux2k-light-blue" '#04a5e5')
+-        blue=$(get_tmux_option "@tmux2k-blue" '#1e66f5')
+-        dark_blue=$(get_tmux_option "@tmux2k-dark-blue" '#209fb5')
+-        light_green=$(get_tmux_option "@tmux2k-light-green" '#179299')
+-        green=$(get_tmux_option "@tmux2k-green" '#40a02b')
+-        dark_green=$(get_tmux_option "@tmux2k-dark-green" '#179299')
+-        light_orange=$(get_tmux_option "@tmux2k-light-orange" '#dc8a78')
+-        orange=$(get_tmux_option "@tmux2k-orange" '#fe640b')
+-        dark_orange=$(get_tmux_option "@tmux2k-dark-orange" '#e64553')
+-        light_pink=$(get_tmux_option "@tmux2k-light-pink" '#dd7878')
+-        pink=$(get_tmux_option "@tmux2k-pink" '#ea76cb')
+-        dark_pink=$(get_tmux_option "@tmux2k-dark-pink" '#e64553')
+-        light_purple=$(get_tmux_option "@tmux2k-light-purple" '#7287fd')
+-        purple=$(get_tmux_option "@tmux2k-purple" '#8839ef')
+-        dark_purple=$(get_tmux_option "@tmux2k-dark-purple" '#8839ef')
+-        light_red=$(get_tmux_option "@tmux2k-light-red" '#e64553')
+-        red=$(get_tmux_option "@tmux2k-red" '#d20f39')
+-        dark_red=$(get_tmux_option "@tmux2k-dark-red" '#e64553')
+-        light_yellow=$(get_tmux_option "@tmux2k-light-yellow" '#df8e1d')
+-        yellow=$(get_tmux_option "@tmux2k-yellow" '#df8e1d')
+-        dark_yellow=$(get_tmux_option "@tmux2k-dark-yellow" '#fe640b')
++        _tmux2k_option "@tmux2k-black" '#eff1f5' black
++        _tmux2k_option "@tmux2k-gray" '#ccd0da' gray
++        _tmux2k_option "@tmux2k-white" '#4c4f69' white
++        _tmux2k_option "@tmux2k-light-blue" '#04a5e5' light_blue
++        _tmux2k_option "@tmux2k-blue" '#1e66f5' blue
++        _tmux2k_option "@tmux2k-dark-blue" '#209fb5' dark_blue
++        _tmux2k_option "@tmux2k-light-green" '#179299' light_green
++        _tmux2k_option "@tmux2k-green" '#40a02b' green
++        _tmux2k_option "@tmux2k-dark-green" '#179299' dark_green
++        _tmux2k_option "@tmux2k-light-orange" '#dc8a78' light_orange
++        _tmux2k_option "@tmux2k-orange" '#fe640b' orange
++        _tmux2k_option "@tmux2k-dark-orange" '#e64553' dark_orange
++        _tmux2k_option "@tmux2k-light-pink" '#dd7878' light_pink
++        _tmux2k_option "@tmux2k-pink" '#ea76cb' pink
++        _tmux2k_option "@tmux2k-dark-pink" '#e64553' dark_pink
++        _tmux2k_option "@tmux2k-light-purple" '#7287fd' light_purple
++        _tmux2k_option "@tmux2k-purple" '#8839ef' purple
++        _tmux2k_option "@tmux2k-dark-purple" '#8839ef' dark_purple
++        _tmux2k_option "@tmux2k-light-red" '#e64553' light_red
++        _tmux2k_option "@tmux2k-red" '#d20f39' red
++        _tmux2k_option "@tmux2k-dark-red" '#e64553' dark_red
++        _tmux2k_option "@tmux2k-light-yellow" '#df8e1d' light_yellow
++        _tmux2k_option "@tmux2k-yellow" '#df8e1d' yellow
++        _tmux2k_option "@tmux2k-dark-yellow" '#fe640b' dark_yellow
+@@ -131,24 +136,24 @@
+-        black=$(get_tmux_option "@tmux2k-black" '#303446')
+-        gray=$(get_tmux_option "@tmux2k-gray" '#414559')
+-        white=$(get_tmux_option "@tmux2k-white" '#c6d0f5')
+-        light_blue=$(get_tmux_option "@tmux2k-light-blue" '#99d1db')
+-        blue=$(get_tmux_option "@tmux2k-blue" '#8caaee')
+-        dark_blue=$(get_tmux_option "@tmux2k-dark-blue" '#85c1dc')
+-        light_green=$(get_tmux_option "@tmux2k-light-green" '#81c8be')
+-        green=$(get_tmux_option "@tmux2k-green" '#a6d189')
+-        dark_green=$(get_tmux_option "@tmux2k-dark-green" '#81c8be')
+-        light_orange=$(get_tmux_option "@tmux2k-light-orange" '#f2d5cf')
+-        orange=$(get_tmux_option "@tmux2k-orange" '#ef9f76')
+-        dark_orange=$(get_tmux_option "@tmux2k-dark-orange" '#ea999c')
+-        light_pink=$(get_tmux_option "@tmux2k-light-pink" '#eebebe')
+-        pink=$(get_tmux_option "@tmux2k-pink" '#f4b8e4')
+-        dark_pink=$(get_tmux_option "@tmux2k-dark-pink" '#ea999c')
+-        light_purple=$(get_tmux_option "@tmux2k-light-purple" '#babbf1')
+-        purple=$(get_tmux_option "@tmux2k-purple" '#ca9ee6')
+-        dark_purple=$(get_tmux_option "@tmux2k-dark-purple" '#ca9ee6')
+-        light_red=$(get_tmux_option "@tmux2k-light-red" '#ea999c')
+-        red=$(get_tmux_option "@tmux2k-red" '#e78284')
+-        dark_red=$(get_tmux_option "@tmux2k-dark-red" '#ea999c')
+-        light_yellow=$(get_tmux_option "@tmux2k-light-yellow" '#e5c890')
+-        yellow=$(get_tmux_option "@tmux2k-yellow" '#e5c890')
+-        dark_yellow=$(get_tmux_option "@tmux2k-dark-yellow" '#ef9f76')
++        _tmux2k_option "@tmux2k-black" '#303446' black
++        _tmux2k_option "@tmux2k-gray" '#414559' gray
++        _tmux2k_option "@tmux2k-white" '#c6d0f5' white
++        _tmux2k_option "@tmux2k-light-blue" '#99d1db' light_blue
++        _tmux2k_option "@tmux2k-blue" '#8caaee' blue
++        _tmux2k_option "@tmux2k-dark-blue" '#85c1dc' dark_blue
++        _tmux2k_option "@tmux2k-light-green" '#81c8be' light_green
++        _tmux2k_option "@tmux2k-green" '#a6d189' green
++        _tmux2k_option "@tmux2k-dark-green" '#81c8be' dark_green
++        _tmux2k_option "@tmux2k-light-orange" '#f2d5cf' light_orange
++        _tmux2k_option "@tmux2k-orange" '#ef9f76' orange
++        _tmux2k_option "@tmux2k-dark-orange" '#ea999c' dark_orange
++        _tmux2k_option "@tmux2k-light-pink" '#eebebe' light_pink
++        _tmux2k_option "@tmux2k-pink" '#f4b8e4' pink
++        _tmux2k_option "@tmux2k-dark-pink" '#ea999c' dark_pink
++        _tmux2k_option "@tmux2k-light-purple" '#babbf1' light_purple
++        _tmux2k_option "@tmux2k-purple" '#ca9ee6' purple
++        _tmux2k_option "@tmux2k-dark-purple" '#ca9ee6' dark_purple
++        _tmux2k_option "@tmux2k-light-red" '#ea999c' light_red
++        _tmux2k_option "@tmux2k-red" '#e78284' red
++        _tmux2k_option "@tmux2k-dark-red" '#ea999c' dark_red
++        _tmux2k_option "@tmux2k-light-yellow" '#e5c890' light_yellow
++        _tmux2k_option "@tmux2k-yellow" '#e5c890' yellow
++        _tmux2k_option "@tmux2k-dark-yellow" '#ef9f76' dark_yellow
+@@ -157,24 +162,24 @@
+-        black=$(get_tmux_option "@tmux2k-black" '#24273a')
+-        gray=$(get_tmux_option "@tmux2k-gray" '#363a4f')
+-        white=$(get_tmux_option "@tmux2k-white" '#cad3f5')
+-        light_blue=$(get_tmux_option "@tmux2k-light-blue" '#91d7e3')
+-        blue=$(get_tmux_option "@tmux2k-blue" '#8aadf4')
+-        dark_blue=$(get_tmux_option "@tmux2k-dark-blue" '#7dc4e4')
+-        light_green=$(get_tmux_option "@tmux2k-light-green" '#8bd5ca')
+-        green=$(get_tmux_option "@tmux2k-green" '#a6da95')
+-        dark_green=$(get_tmux_option "@tmux2k-dark-green" '#8bd5ca')
+-        light_orange=$(get_tmux_option "@tmux2k-light-orange" '#f4dbd6')
+-        orange=$(get_tmux_option "@tmux2k-orange" '#f5a97f')
+-        dark_orange=$(get_tmux_option "@tmux2k-dark-orange" '#ee99a0')
+-        light_pink=$(get_tmux_option "@tmux2k-light-pink" '#f0c6c6')
+-        pink=$(get_tmux_option "@tmux2k-pink" '#f5bde6')
+-        dark_pink=$(get_tmux_option "@tmux2k-dark-pink" '#ee99a0')
+-        light_purple=$(get_tmux_option "@tmux2k-light-purple" '#b7bdf8')
+-        purple=$(get_tmux_option "@tmux2k-purple" '#c6a0f6')
+-        dark_purple=$(get_tmux_option "@tmux2k-dark-purple" '#c6a0f6')
+-        light_red=$(get_tmux_option "@tmux2k-light-red" '#ee99a0')
+-        red=$(get_tmux_option "@tmux2k-red" '#ed8796')
+-        dark_red=$(get_tmux_option "@tmux2k-dark-red" '#ee99a0')
+-        light_yellow=$(get_tmux_option "@tmux2k-light-yellow" '#eed49f')
+-        yellow=$(get_tmux_option "@tmux2k-yellow" '#eed49f')
+-        dark_yellow=$(get_tmux_option "@tmux2k-dark-yellow" '#f5a97f')
++        _tmux2k_option "@tmux2k-black" '#24273a' black
++        _tmux2k_option "@tmux2k-gray" '#363a4f' gray
++        _tmux2k_option "@tmux2k-white" '#cad3f5' white
++        _tmux2k_option "@tmux2k-light-blue" '#91d7e3' light_blue
++        _tmux2k_option "@tmux2k-blue" '#8aadf4' blue
++        _tmux2k_option "@tmux2k-dark-blue" '#7dc4e4' dark_blue
++        _tmux2k_option "@tmux2k-light-green" '#8bd5ca' light_green
++        _tmux2k_option "@tmux2k-green" '#a6da95' green
++        _tmux2k_option "@tmux2k-dark-green" '#8bd5ca' dark_green
++        _tmux2k_option "@tmux2k-light-orange" '#f4dbd6' light_orange
++        _tmux2k_option "@tmux2k-orange" '#f5a97f' orange
++        _tmux2k_option "@tmux2k-dark-orange" '#ee99a0' dark_orange
++        _tmux2k_option "@tmux2k-light-pink" '#f0c6c6' light_pink
++        _tmux2k_option "@tmux2k-pink" '#f5bde6' pink
++        _tmux2k_option "@tmux2k-dark-pink" '#ee99a0' dark_pink
++        _tmux2k_option "@tmux2k-light-purple" '#b7bdf8' light_purple
++        _tmux2k_option "@tmux2k-purple" '#c6a0f6' purple
++        _tmux2k_option "@tmux2k-dark-purple" '#c6a0f6' dark_purple
++        _tmux2k_option "@tmux2k-light-red" '#ee99a0' light_red
++        _tmux2k_option "@tmux2k-red" '#ed8796' red
++        _tmux2k_option "@tmux2k-dark-red" '#ee99a0' dark_red
++        _tmux2k_option "@tmux2k-light-yellow" '#eed49f' light_yellow
++        _tmux2k_option "@tmux2k-yellow" '#eed49f' yellow
++        _tmux2k_option "@tmux2k-dark-yellow" '#f5a97f' dark_yellow
+@@ -183,24 +188,24 @@
+-        black=$(get_tmux_option "@tmux2k-black" '#1e1e2e')
+-        gray=$(get_tmux_option "@tmux2k-gray" '#313244')
+-        white=$(get_tmux_option "@tmux2k-white" '#cdd6f4')
+-        light_blue=$(get_tmux_option "@tmux2k-light-blue" '#89dceb')
+-        blue=$(get_tmux_option "@tmux2k-blue" '#89b4fa')
+-        dark_blue=$(get_tmux_option "@tmux2k-dark-blue" '#74c7ec')
+-        light_green=$(get_tmux_option "@tmux2k-light-green" '#94e2d5')
+-        green=$(get_tmux_option "@tmux2k-green" '#a6e3a1')
+-        dark_green=$(get_tmux_option "@tmux2k-dark-green" '#94e2d5')
+-        light_orange=$(get_tmux_option "@tmux2k-light-orange" '#f5e0dc')
+-        orange=$(get_tmux_option "@tmux2k-orange" '#fab387')
+-        dark_orange=$(get_tmux_option "@tmux2k-dark-orange" '#eba0ac')
+-        light_pink=$(get_tmux_option "@tmux2k-light-pink" '#f2cdcd')
+-        pink=$(get_tmux_option "@tmux2k-pink" '#f5c2e7')
+-        dark_pink=$(get_tmux_option "@tmux2k-dark-pink" '#eba0ac')
+-        light_purple=$(get_tmux_option "@tmux2k-light-purple" '#b4befe')
+-        purple=$(get_tmux_option "@tmux2k-purple" '#cba6f7')
+-        dark_purple=$(get_tmux_option "@tmux2k-dark-purple" '#cba6f7')
+-        light_red=$(get_tmux_option "@tmux2k-light-red" '#eba0ac')
+-        red=$(get_tmux_option "@tmux2k-red" '#f38ba8')
+-        dark_red=$(get_tmux_option "@tmux2k-dark-red" '#eba0ac')
+-        light_yellow=$(get_tmux_option "@tmux2k-light-yellow" '#f9e2af')
+-        yellow=$(get_tmux_option "@tmux2k-yellow" '#f9e2af')
+-        dark_yellow=$(get_tmux_option "@tmux2k-dark-yellow" '#fab387')
++        _tmux2k_option "@tmux2k-black" '#1e1e2e' black
++        _tmux2k_option "@tmux2k-gray" '#313244' gray
++        _tmux2k_option "@tmux2k-white" '#cdd6f4' white
++        _tmux2k_option "@tmux2k-light-blue" '#89dceb' light_blue
++        _tmux2k_option "@tmux2k-blue" '#89b4fa' blue
++        _tmux2k_option "@tmux2k-dark-blue" '#74c7ec' dark_blue
++        _tmux2k_option "@tmux2k-light-green" '#94e2d5' light_green
++        _tmux2k_option "@tmux2k-green" '#a6e3a1' green
++        _tmux2k_option "@tmux2k-dark-green" '#94e2d5' dark_green
++        _tmux2k_option "@tmux2k-light-orange" '#f5e0dc' light_orange
++        _tmux2k_option "@tmux2k-orange" '#fab387' orange
++        _tmux2k_option "@tmux2k-dark-orange" '#eba0ac' dark_orange
++        _tmux2k_option "@tmux2k-light-pink" '#f2cdcd' light_pink
++        _tmux2k_option "@tmux2k-pink" '#f5c2e7' pink
++        _tmux2k_option "@tmux2k-dark-pink" '#eba0ac' dark_pink
++        _tmux2k_option "@tmux2k-light-purple" '#b4befe' light_purple
++        _tmux2k_option "@tmux2k-purple" '#cba6f7' purple
++        _tmux2k_option "@tmux2k-dark-purple" '#cba6f7' dark_purple
++        _tmux2k_option "@tmux2k-light-red" '#eba0ac' light_red
++        _tmux2k_option "@tmux2k-red" '#f38ba8' red
++        _tmux2k_option "@tmux2k-dark-red" '#eba0ac' dark_red
++        _tmux2k_option "@tmux2k-light-yellow" '#f9e2af' light_yellow
++        _tmux2k_option "@tmux2k-yellow" '#f9e2af' yellow
++        _tmux2k_option "@tmux2k-dark-yellow" '#fab387' dark_yellow
+@@ -209,24 +214,24 @@
+-        black=$(get_tmux_option "@tmux2k-black" '#1e2030')
+-        gray=$(get_tmux_option "@tmux2k-gray" '#3f3f3f')
+-        white=$(get_tmux_option "@tmux2k-white" '#ffffff')
+-        light_blue=$(get_tmux_option "@tmux2k-light-blue" '#91d7e3')
+-        blue=$(get_tmux_option "@tmux2k-blue" '#8aadf4')
+-        dark_blue=$(get_tmux_option "@tmux2k-dark-blue" '#00008b')
+-        light_green=$(get_tmux_option "@tmux2k-light-green" '#8bd5ca')
+-        green=$(get_tmux_option "@tmux2k-green" '#a6da95')
+-        dark_green=$(get_tmux_option "@tmux2k-dark-green" '#006400')
+-        light_orange=$(get_tmux_option "@tmux2k-light-orange" '#ffa07a')
+-        orange=$(get_tmux_option "@tmux2k-yellow" '#f5a97f')
+-        dark_orange=$(get_tmux_option "@tmux2k-dark-orange" '#ff4500')
+-        light_pink=$(get_tmux_option "@tmux2k-light-pink" '#ffb6c1')
+-        pink=$(get_tmux_option "@tmux2k-light-purple" '#f5bde6')
+-        dark_pink=$(get_tmux_option "@tmux2k-dark-pink" '#ff1493')
+-        light_purple=$(get_tmux_option "@tmux2k-light-purple" '#dda0dd')
+-        purple=$(get_tmux_option "@tmux2k-purple" '#b6a0fe')
+-        dark_purple=$(get_tmux_option "@tmux2k-dark-purple" '#4b0082')
+-        light_red=$(get_tmux_option "@tmux2k-light-red" '#ee99a0')
+-        red=$(get_tmux_option "@tmux2k-red" '#ed8796')
+-        dark_red=$(get_tmux_option "@tmux2k-dark-red" '#b03060')
+-        light_yellow=$(get_tmux_option "@tmux2k-light-yellow" '#fffacd')
+-        yellow=$(get_tmux_option "@tmux2k-light-yellow" '#eed49f')
+-        dark_yellow=$(get_tmux_option "@tmux2k-dark-yellow" '#b8860b')
++        _tmux2k_option "@tmux2k-black" '#1e2030' black
++        _tmux2k_option "@tmux2k-gray" '#3f3f3f' gray
++        _tmux2k_option "@tmux2k-white" '#ffffff' white
++        _tmux2k_option "@tmux2k-light-blue" '#91d7e3' light_blue
++        _tmux2k_option "@tmux2k-blue" '#8aadf4' blue
++        _tmux2k_option "@tmux2k-dark-blue" '#00008b' dark_blue
++        _tmux2k_option "@tmux2k-light-green" '#8bd5ca' light_green
++        _tmux2k_option "@tmux2k-green" '#a6da95' green
++        _tmux2k_option "@tmux2k-dark-green" '#006400' dark_green
++        _tmux2k_option "@tmux2k-light-orange" '#ffa07a' light_orange
++        _tmux2k_option "@tmux2k-yellow" '#f5a97f' orange
++        _tmux2k_option "@tmux2k-dark-orange" '#ff4500' dark_orange
++        _tmux2k_option "@tmux2k-light-pink" '#ffb6c1' light_pink
++        _tmux2k_option "@tmux2k-light-purple" '#f5bde6' pink
++        _tmux2k_option "@tmux2k-dark-pink" '#ff1493' dark_pink
++        _tmux2k_option "@tmux2k-light-purple" '#dda0dd' light_purple
++        _tmux2k_option "@tmux2k-purple" '#b6a0fe' purple
++        _tmux2k_option "@tmux2k-dark-purple" '#4b0082' dark_purple
++        _tmux2k_option "@tmux2k-light-red" '#ee99a0' light_red
++        _tmux2k_option "@tmux2k-red" '#ed8796' red
++        _tmux2k_option "@tmux2k-dark-red" '#b03060' dark_red
++        _tmux2k_option "@tmux2k-light-yellow" '#fffacd' light_yellow
++        _tmux2k_option "@tmux2k-light-yellow" '#eed49f' yellow
++        _tmux2k_option "@tmux2k-dark-yellow" '#b8860b' dark_yellow
+@@ -235,24 +240,24 @@
+-        black=$(get_tmux_option "@tmux2k-black" '#282828')
+-        gray=$(get_tmux_option "@tmux2k-gray" '#4f4f4f')
+-        white=$(get_tmux_option "@tmux2k-white" '#ebdbb2')
+-        light_blue=$(get_tmux_option "@tmux2k-light-blue" '#83a598')
+-        blue=$(get_tmux_option "@tmux2k-blue" '#458588')
+-        dark_blue=$(get_tmux_option "@tmux2k-dark-blue" '#076678')
+-        light_green=$(get_tmux_option "@tmux2k-light-green" '#b8bb26')
+-        green=$(get_tmux_option "@tmux2k-green" '#98971a')
+-        dark_green=$(get_tmux_option "@tmux2k-dark-green" '#79740e')
+-        light_orange=$(get_tmux_option "@tmux2k-light-orange" '#ffa07a')
+-        orange=$(get_tmux_option "@tmux2k-yellow" '#d79921')
+-        dark_orange=$(get_tmux_option "@tmux2k-dark-orange" '#ff4500')
+-        light_pink=$(get_tmux_option "@tmux2k-light-pink" '#ffb6c1')
+-        pink=$(get_tmux_option "@tmux2k-light-purple" '#f386cb')
+-        dark_pink=$(get_tmux_option "@tmux2k-dark-pink" '#ff1493')
+-        light_purple=$(get_tmux_option "@tmux2k-light-purple" '#f386cb')
+-        purple=$(get_tmux_option "@tmux2k-purple" '#b162d6')
+-        dark_purple=$(get_tmux_option "@tmux2k-dark-purple" '#8f3f71')
+-        light_red=$(get_tmux_option "@tmux2k-light-red" '#fb4934')
+-        red=$(get_tmux_option "@tmux2k-red" '#cc241d')
+-        dark_red=$(get_tmux_option "@tmux2k-dark-red" '#9d0006')
+-        light_yellow=$(get_tmux_option "@tmux2k-light-yellow" '#fffacd')
+-        yellow=$(get_tmux_option "@tmux2k-light-yellow" '#fabd2f')
+-        dark_yellow=$(get_tmux_option "@tmux2k-dark-yellow" '#b8860b')
++        _tmux2k_option "@tmux2k-black" '#282828' black
++        _tmux2k_option "@tmux2k-gray" '#4f4f4f' gray
++        _tmux2k_option "@tmux2k-white" '#ebdbb2' white
++        _tmux2k_option "@tmux2k-light-blue" '#83a598' light_blue
++        _tmux2k_option "@tmux2k-blue" '#458588' blue
++        _tmux2k_option "@tmux2k-dark-blue" '#076678' dark_blue
++        _tmux2k_option "@tmux2k-light-green" '#b8bb26' light_green
++        _tmux2k_option "@tmux2k-green" '#98971a' green
++        _tmux2k_option "@tmux2k-dark-green" '#79740e' dark_green
++        _tmux2k_option "@tmux2k-light-orange" '#ffa07a' light_orange
++        _tmux2k_option "@tmux2k-yellow" '#d79921' orange
++        _tmux2k_option "@tmux2k-dark-orange" '#ff4500' dark_orange
++        _tmux2k_option "@tmux2k-light-pink" '#ffb6c1' light_pink
++        _tmux2k_option "@tmux2k-light-purple" '#f386cb' pink
++        _tmux2k_option "@tmux2k-dark-pink" '#ff1493' dark_pink
++        _tmux2k_option "@tmux2k-light-purple" '#f386cb' light_purple
++        _tmux2k_option "@tmux2k-purple" '#b162d6' purple
++        _tmux2k_option "@tmux2k-dark-purple" '#8f3f71' dark_purple
++        _tmux2k_option "@tmux2k-light-red" '#fb4934' light_red
++        _tmux2k_option "@tmux2k-red" '#cc241d' red
++        _tmux2k_option "@tmux2k-dark-red" '#9d0006' dark_red
++        _tmux2k_option "@tmux2k-light-yellow" '#fffacd' light_yellow
++        _tmux2k_option "@tmux2k-light-yellow" '#fabd2f' yellow
++        _tmux2k_option "@tmux2k-dark-yellow" '#b8860b' dark_yellow
+@@ -261,24 +266,24 @@
+-        black=$(get_tmux_option "@tmux2k-black" '#272822')
+-        gray=$(get_tmux_option "@tmux2k-gray" '#4f4f4f')
+-        white=$(get_tmux_option "@tmux2k-white" '#f8f8f2')
+-        light_blue=$(get_tmux_option "@tmux2k-light-blue" '#66d9ef')
+-        blue=$(get_tmux_option "@tmux2k-blue" '#66d9ef')
+-        dark_blue=$(get_tmux_option "@tmux2k-dark-blue" '#005f87')
+-        light_green=$(get_tmux_option "@tmux2k-light-green" '#a6e22e')
+-        green=$(get_tmux_option "@tmux2k-green" '#a6e22e')
+-        dark_green=$(get_tmux_option "@tmux2k-dark-green" '#5f8700')
+-        light_orange=$(get_tmux_option "@tmux2k-light-orange" '#ffa07a')
+-        orange=$(get_tmux_option "@tmux2k-yellow" '#ffa07a')
+-        dark_orange=$(get_tmux_option "@tmux2k-dark-orange" '#ff4500')
+-        light_pink=$(get_tmux_option "@tmux2k-light-pink" '#ffb6c1')
+-        pink=$(get_tmux_option "@tmux2k-light-purple" '#fe81ff')
+-        dark_pink=$(get_tmux_option "@tmux2k-dark-pink" '#ff1493')
+-        light_purple=$(get_tmux_option "@tmux2k-light-purple" '#fe81ff')
+-        purple=$(get_tmux_option "@tmux2k-purple" '#ae81ff')
+-        dark_purple=$(get_tmux_option "@tmux2k-dark-purple" '#5f00af')
+-        light_red=$(get_tmux_option "@tmux2k-light-red" '#ff6188')
+-        red=$(get_tmux_option "@tmux2k-red" '#f92672')
+-        dark_red=$(get_tmux_option "@tmux2k-dark-red" '#d7005f')
+-        light_yellow=$(get_tmux_option "@tmux2k-light-yellow" '#fffacd')
+-        yellow=$(get_tmux_option "@tmux2k-light-yellow" '#e6db74')
+-        dark_yellow=$(get_tmux_option "@tmux2k-dark-yellow" '#b8860b')
++        _tmux2k_option "@tmux2k-black" '#272822' black
++        _tmux2k_option "@tmux2k-gray" '#4f4f4f' gray
++        _tmux2k_option "@tmux2k-white" '#f8f8f2' white
++        _tmux2k_option "@tmux2k-light-blue" '#66d9ef' light_blue
++        _tmux2k_option "@tmux2k-blue" '#66d9ef' blue
++        _tmux2k_option "@tmux2k-dark-blue" '#005f87' dark_blue
++        _tmux2k_option "@tmux2k-light-green" '#a6e22e' light_green
++        _tmux2k_option "@tmux2k-green" '#a6e22e' green
++        _tmux2k_option "@tmux2k-dark-green" '#5f8700' dark_green
++        _tmux2k_option "@tmux2k-light-orange" '#ffa07a' light_orange
++        _tmux2k_option "@tmux2k-yellow" '#ffa07a' orange
++        _tmux2k_option "@tmux2k-dark-orange" '#ff4500' dark_orange
++        _tmux2k_option "@tmux2k-light-pink" '#ffb6c1' light_pink
++        _tmux2k_option "@tmux2k-light-purple" '#fe81ff' pink
++        _tmux2k_option "@tmux2k-dark-pink" '#ff1493' dark_pink
++        _tmux2k_option "@tmux2k-light-purple" '#fe81ff' light_purple
++        _tmux2k_option "@tmux2k-purple" '#ae81ff' purple
++        _tmux2k_option "@tmux2k-dark-purple" '#5f00af' dark_purple
++        _tmux2k_option "@tmux2k-light-red" '#ff6188' light_red
++        _tmux2k_option "@tmux2k-red" '#f92672' red
++        _tmux2k_option "@tmux2k-dark-red" '#d7005f' dark_red
++        _tmux2k_option "@tmux2k-light-yellow" '#fffacd' light_yellow
++        _tmux2k_option "@tmux2k-light-yellow" '#e6db74' yellow
++        _tmux2k_option "@tmux2k-dark-yellow" '#b8860b' dark_yellow
+@@ -287,24 +292,24 @@
+-        black=$(get_tmux_option "@tmux2k-black" '#2d3139')
+-        gray=$(get_tmux_option "@tmux2k-gray" '#4f4f4f')
+-        white=$(get_tmux_option "@tmux2k-white" '#f8f8f8')
+-        light_blue=$(get_tmux_option "@tmux2k-light-blue" '#61afef')
+-        blue=$(get_tmux_option "@tmux2k-blue" '#61afef')
+-        dark_blue=$(get_tmux_option "@tmux2k-dark-blue" '#1b4f9c')
+-        light_green=$(get_tmux_option "@tmux2k-light-green" '#98c379')
+-        green=$(get_tmux_option "@tmux2k-green" '#98c379')
+-        dark_green=$(get_tmux_option "@tmux2k-dark-green" '#4b5632')
+-        light_orange=$(get_tmux_option "@tmux2k-light-orange" '#ffa07a')
+-        orange=$(get_tmux_option "@tmux2k-yellow" '#ffa07a')
+-        dark_orange=$(get_tmux_option "@tmux2k-dark-orange" '#ff4500')
+-        light_pink=$(get_tmux_option "@tmux2k-light-pink" '#ffb6c1')
+-        pink=$(get_tmux_option "@tmux2k-light-purple" '#f678cd')
+-        dark_pink=$(get_tmux_option "@tmux2k-dark-pink" '#ff1493')
+-        light_purple=$(get_tmux_option "@tmux2k-light-purple" '#f678cd')
+-        purple=$(get_tmux_option "@tmux2k-purple" '#c678fd')
+-        dark_purple=$(get_tmux_option "@tmux2k-dark-purple" '#5f00af')
+-        light_red=$(get_tmux_option "@tmux2k-light-red" '#e06c75')
+-        red=$(get_tmux_option "@tmux2k-red" '#e06c75')
+-        dark_red=$(get_tmux_option "@tmux2k-dark-red" '#be5046')
+-        light_yellow=$(get_tmux_option "@tmux2k-light-yellow" '#fffacd')
+-        yellow=$(get_tmux_option "@tmux2k-light-yellow" '#e5c07b')
+-        dark_yellow=$(get_tmux_option "@tmux2k-dark-yellow" '#b8860b')
++        _tmux2k_option "@tmux2k-black" '#2d3139' black
++        _tmux2k_option "@tmux2k-gray" '#4f4f4f' gray
++        _tmux2k_option "@tmux2k-white" '#f8f8f8' white
++        _tmux2k_option "@tmux2k-light-blue" '#61afef' light_blue
++        _tmux2k_option "@tmux2k-blue" '#61afef' blue
++        _tmux2k_option "@tmux2k-dark-blue" '#1b4f9c' dark_blue
++        _tmux2k_option "@tmux2k-light-green" '#98c379' light_green
++        _tmux2k_option "@tmux2k-green" '#98c379' green
++        _tmux2k_option "@tmux2k-dark-green" '#4b5632' dark_green
++        _tmux2k_option "@tmux2k-light-orange" '#ffa07a' light_orange
++        _tmux2k_option "@tmux2k-yellow" '#ffa07a' orange
++        _tmux2k_option "@tmux2k-dark-orange" '#ff4500' dark_orange
++        _tmux2k_option "@tmux2k-light-pink" '#ffb6c1' light_pink
++        _tmux2k_option "@tmux2k-light-purple" '#f678cd' pink
++        _tmux2k_option "@tmux2k-dark-pink" '#ff1493' dark_pink
++        _tmux2k_option "@tmux2k-light-purple" '#f678cd' light_purple
++        _tmux2k_option "@tmux2k-purple" '#c678fd' purple
++        _tmux2k_option "@tmux2k-dark-purple" '#5f00af' dark_purple
++        _tmux2k_option "@tmux2k-light-red" '#e06c75' light_red
++        _tmux2k_option "@tmux2k-red" '#e06c75' red
++        _tmux2k_option "@tmux2k-dark-red" '#be5046' dark_red
++        _tmux2k_option "@tmux2k-light-yellow" '#fffacd' light_yellow
++        _tmux2k_option "@tmux2k-light-yellow" '#e5c07b' yellow
++        _tmux2k_option "@tmux2k-dark-yellow" '#b8860b' dark_yellow
+@@ -313,26 +318,26 @@
+-        duo_bg=$(get_tmux_option "@tmux2k-duo-bg" '#000000')
+-        duo_fg=$(get_tmux_option "@tmux2k-duo-fg" '#ffffff')
+-        black=$(get_tmux_option "@tmux2k-black" "$duo_bg")
+-        gray=$(get_tmux_option "@tmux2k-dark-gray" "$duo_bg")
+-        white=$(get_tmux_option "@tmux2k-white" "$duo_fg")
+-        light_blue=$(get_tmux_option "@tmux2k-light-blue" "$duo_fg")
+-        blue=$(get_tmux_option "@tmux2k-blue" "$duo_fg")
+-        dark_blue=$(get_tmux_option "@tmux2k-dark-blue" "$duo_fg")
+-        light_green=$(get_tmux_option "@tmux2k-light-green" "$duo_fg")
+-        green=$(get_tmux_option "@tmux2k-green" "$duo_fg")
+-        dark_green=$(get_tmux_option "@tmux2k-dark-green" "$duo_fg")
+-        light_orange=$(get_tmux_option "@tmux2k-light-orange" "$duo_fg")
+-        orange=$(get_tmux_option "@tmux2k-yellow" "$duo_fg")
+-        dark_orange=$(get_tmux_option "@tmux2k-dark-orange" "$duo_fg")
+-        light_pink=$(get_tmux_option "@tmux2k-light-pink" "$duo_fg")
+-        pink=$(get_tmux_option "@tmux2k-light-purple" "$duo_fg")
+-        dark_pink=$(get_tmux_option "@tmux2k-dark-pink" "$duo_fg")
+-        light_purple=$(get_tmux_option "@tmux2k-light-purple" "$duo_fg")
+-        purple=$(get_tmux_option "@tmux2k-purple" "$duo_fg")
+-        dark_purple=$(get_tmux_option "@tmux2k-dark-purple" "$duo_fg")
+-        light_red=$(get_tmux_option "@tmux2k-light-red" "$duo_fg")
+-        red=$(get_tmux_option "@tmux2k-red" "$duo_fg")
+-        dark_red=$(get_tmux_option "@tmux2k-dark-red" "$duo_fg")
+-        light_yellow=$(get_tmux_option "@tmux2k-light-yellow" "$duo_fg")
+-        yellow=$(get_tmux_option "@tmux2k-light-yellow" "$duo_fg")
+-        dark_yellow=$(get_tmux_option "@tmux2k-dark-yellow" "$duo_fg")
++        _tmux2k_option "@tmux2k-duo-bg" '#000000' duo_bg
++        _tmux2k_option "@tmux2k-duo-fg" '#ffffff' duo_fg
++        _tmux2k_option "@tmux2k-black" "$duo_bg" black
++        _tmux2k_option "@tmux2k-dark-gray" "$duo_bg" gray
++        _tmux2k_option "@tmux2k-white" "$duo_fg" white
++        _tmux2k_option "@tmux2k-light-blue" "$duo_fg" light_blue
++        _tmux2k_option "@tmux2k-blue" "$duo_fg" blue
++        _tmux2k_option "@tmux2k-dark-blue" "$duo_fg" dark_blue
++        _tmux2k_option "@tmux2k-light-green" "$duo_fg" light_green
++        _tmux2k_option "@tmux2k-green" "$duo_fg" green
++        _tmux2k_option "@tmux2k-dark-green" "$duo_fg" dark_green
++        _tmux2k_option "@tmux2k-light-orange" "$duo_fg" light_orange
++        _tmux2k_option "@tmux2k-yellow" "$duo_fg" orange
++        _tmux2k_option "@tmux2k-dark-orange" "$duo_fg" dark_orange
++        _tmux2k_option "@tmux2k-light-pink" "$duo_fg" light_pink
++        _tmux2k_option "@tmux2k-light-purple" "$duo_fg" pink
++        _tmux2k_option "@tmux2k-dark-pink" "$duo_fg" dark_pink
++        _tmux2k_option "@tmux2k-light-purple" "$duo_fg" light_purple
++        _tmux2k_option "@tmux2k-purple" "$duo_fg" purple
++        _tmux2k_option "@tmux2k-dark-purple" "$duo_fg" dark_purple
++        _tmux2k_option "@tmux2k-light-red" "$duo_fg" light_red
++        _tmux2k_option "@tmux2k-red" "$duo_fg" red
++        _tmux2k_option "@tmux2k-dark-red" "$duo_fg" dark_red
++        _tmux2k_option "@tmux2k-light-yellow" "$duo_fg" light_yellow
++        _tmux2k_option "@tmux2k-light-yellow" "$duo_fg" yellow
++        _tmux2k_option "@tmux2k-dark-yellow" "$duo_fg" dark_yellow
+@@ -349,11 +354,11 @@
+-    text=$(get_tmux_option "@tmux2k-text" "$black")
+-    bg_main=$(get_tmux_option "@tmux2k-bg-main" "$black")
+-    bg_alt=$(get_tmux_option "@tmux2k-bg-alt" "$gray")
+-    message_bg=$(get_tmux_option "@tmux2k-message-bg" "$blue")
+-    message_fg=$(get_tmux_option "@tmux2k-message-fg" "$black")
+-    message_fill=$(get_tmux_option "@tmux2k-message-fill" "$blue")
+-    pane_active_border=$(get_tmux_option "@tmux2k-pane-active-border" "$blue")
+-    pane_active_border_bg=$(get_tmux_option "@tmux2k-pane-active-border-bg" "$bg_main")
+-    pane_border=$(get_tmux_option "@tmux2k-pane-border" "$gray")
+-    pane_border_bg=$(get_tmux_option "@tmux2k-pane-border_bg" "$bg_main")
+-    prefix_highlight=$(get_tmux_option "@tmux2k-prefix-highlight" "$blue")
++    _tmux2k_option "@tmux2k-text" "$black" text
++    _tmux2k_option "@tmux2k-bg-main" "$black" bg_main
++    _tmux2k_option "@tmux2k-bg-alt" "$gray" bg_alt
++    _tmux2k_option "@tmux2k-message-bg" "$blue" message_bg
++    _tmux2k_option "@tmux2k-message-fg" "$black" message_fg
++    _tmux2k_option "@tmux2k-message-fill" "$blue" message_fill
++    _tmux2k_option "@tmux2k-pane-active-border" "$blue" pane_active_border
++    _tmux2k_option "@tmux2k-pane-active-border-bg" "$bg_main" pane_active_border_bg
++    _tmux2k_option "@tmux2k-pane-border" "$gray" pane_border
++    _tmux2k_option "@tmux2k-pane-border_bg" "$bg_main" pane_border_bg
++    _tmux2k_option "@tmux2k-prefix-highlight" "$blue" prefix_highlight
+@@ -379 +384 @@
+-    enable_popups=$(get_tmux_option "@tmux2k-enable-popups" "true")
++    _tmux2k_option "@tmux2k-enable-popups" "true" enable_popups
+@@ -402 +407,2 @@
+-        IFS=' ' read -r -a colors <<<"$(get_plugin_colors "$plugin")"
++            get_plugin_colors "$plugin"
++        IFS=' ' read -r -a colors <<<"$_plugin_colors"
+@@ -404 +410 @@
+-        plugin_refresh_rate=$(get_tmux_option "@tmux2k-${plugin}-refresh-rate" "")
++        _tmux2k_option "@tmux2k-${plugin}-refresh-rate" "" plugin_refresh_rate
+@@ -421 +427,2 @@
+-                IFS=' ' read -r -a next_colors <<<"$(get_plugin_colors "$next_plugin")"
++                get_plugin_colors "$next_plugin"
++                IFS=' ' read -r -a next_colors <<<"$_plugin_colors"
+@@ -468 +475,2 @@
+-    IFS=' ' read -r -a colors <<<"$(get_plugin_colors "window-list")"
++    get_plugin_colors "window-list"
++    IFS=' ' read -r -a colors <<<"$_plugin_colors"
+--- a/lib/utils.sh
++++ b/lib/utils.sh
+@@ -24 +24 @@
+-get_tmux_option() {
++_tmux2k_option() {
+@@ -26,6 +26,3 @@
+-    local default_value="$2"
+-    local val="${TMUX2K_OPTIONS[$option]}"
+-
+-    if [ -z "$val" ]; then
+-        val="$(tmux show-option -gqv "$option" 2>/dev/null)"
+-    fi
++    local default_value="${2-}"
++    local target="$3"
++    local val="${TMUX2K_OPTIONS[$option]-}"
+@@ -46 +42,0 @@
+-        printf '%s\n' "$val"
+@@ -48 +44 @@
+-        printf '%s\n' "$default_value"
++        val="$default_value"
+@@ -49,0 +46,7 @@
++    printf -v "$target" '%s' "$val"
++}
++
++get_tmux_option() {
++    local value
++    _tmux2k_option "$1" "${2-}" value
++    printf '%s\n' "$value"

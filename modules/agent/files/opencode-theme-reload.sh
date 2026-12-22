@@ -6,17 +6,28 @@
 # | an OpenCode TUI: linux its SIGUSR2 caught (`SigCgt` bit 11); darwin an argv that is not a non-TUI subcommand | yes |
 # | the background server, the pty daemon, any process not catching SIGUSR2 | never: the default action ends it |
 set -u
+read -r _envelope || exit 0
 if [ -r /proc/self/status ]; then
-	cat >/dev/null
-	uid=$(id -u)
+	# shellcheck disable=SC3067 # the payload runs under bash (ws.script)
 	for d in /proc/[0-9]*; do
-		[ "$(stat -c %u "$d" 2>/dev/null)" = "$uid" ] || continue
-		argv0=$(tr '\0' '\n' <"$d/cmdline" 2>/dev/null | head -n1) || continue
+		[ -O "$d" ] || continue
+		# shellcheck disable=SC3045 # the payload runs under bash (ws.script)
+		IFS= read -r -d '' argv0 <"$d/cmdline" 2>/dev/null || continue
 		case ${argv0##*/} in
 		opencode | .opencode-wrapped) ;;
 		*) continue ;;
 		esac
-		mask=$(awk '/^SigCgt:/ { print $2 }' "$d/status" 2>/dev/null) || continue
+		mask=
+		while IFS= read -r line; do
+			case $line in
+			SigCgt:*)
+				mask=${line#SigCgt:}
+				# shellcheck disable=SC3060 # the payload runs under bash (ws.script)
+				mask=${mask//[[:space:]]/}
+				break
+				;;
+			esac
+		done <"$d/status" 2>/dev/null || continue
 		[ -n "$mask" ] || continue
 		[ $(((0x$mask >> 11) % 2)) = 1 ] || continue
 		kill -USR2 "${d#/proc/}" 2>/dev/null || true
@@ -28,7 +39,6 @@ fi
 # entrypoint (optional directory or flags) or `mini`; the background server
 # and every CLI subcommand are excluded, and opencode-pty is not an opencode
 # argv0.
-/bin/cat >/dev/null
 [ "$(/usr/bin/uname -s)" = Darwin ] || exit 0
 PATH=/usr/bin:/bin:/usr/sbin:/sbin
 export PATH
