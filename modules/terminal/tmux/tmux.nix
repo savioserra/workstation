@@ -188,7 +188,7 @@
                   set -g @tmux2k-light-purple '${p.shortcut}'
                   set -g @tmux2k-message-bg '${p.accent}'
                   set -g @tmux2k-message-fg '${p.bg}'
-                  set -g @tmux2k-pane-border '${p.chrome}'
+                  set -g @tmux2k-pane-border '${p.muted}'
                   set -g @tmux2k-pane-active-border '${p.accent}'
                   # the light/dark switch left of the session: a click flips the pick
                   set -g @tmux2k-left-plugins 'theme-switch session'

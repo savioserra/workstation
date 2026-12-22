@@ -22,6 +22,7 @@
         "err"
         "shortcut"
         "muted"
+        "text"
       ];
       payload = lib.replaceStrings [ "@host@" ] [ hostLabel ] (builtins.readFile ./starship.toml);
       # user@host's host: the machine's canonical name; uname's short name
@@ -63,6 +64,7 @@
         err = "red";
         shortcut = "purple";
         muted = "bright-black";
+        text = "white";
       };
       tmuxOn = config.workstation.terminal.tmux.enable;
       themeOff = ws.themeTokens == { };

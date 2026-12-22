@@ -121,4 +121,4 @@ when = true
 command = '[ -n "$SSH_CONNECTION" ] && printf "%s@%s" "$(id -un)" "@host@"'
 shell = ["sh"]
 format = "(\\[[\uEB01 $output]($style)\\])"
-style = "muted"
+style = "text"
