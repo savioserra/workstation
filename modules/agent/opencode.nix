@@ -81,6 +81,23 @@
         ];
         file = ./files/opencode-theme-reload.sh;
       };
+
+      # a tmux server's environment predates a new session file: carry the
+      # declared layers in the launcher so no OpenCode launch depends on it
+      cliConfig = builtins.toJSON (
+        { "$schema" = "https://opencode.ai/v2/cli.json"; } // config.programs.opencode.cli
+      );
+      configuredPackage = pkgs.symlinkJoin {
+        name = "opencode-configured-${pkgs.opencode.version}";
+        paths = [ pkgs.opencode ];
+        nativeBuildInputs = [ pkgs.makeWrapper ];
+        inherit (pkgs.opencode) passthru meta;
+        postBuild = ''
+          wrapProgram $out/bin/opencode \
+            --set OPENCODE_CONFIG ${lib.escapeShellArg "${config.xdg.configHome}/opencode/home-manager.json"} \
+            --set OPENCODE_CLI_CONFIG_CONTENT ${lib.escapeShellArg cliConfig}
+        '';
+      };
     in
     ws.capability [ "agent" "opencode" ] {
       description = "the OpenCode runtime and its background server";
@@ -103,6 +120,7 @@
         {
           programs.opencode = {
             enable = true;
+            package = configuredPackage;
             skills.workstation = ./opencode-skills/workstation;
             # the declared layers (home-manager.json, OPENCODE_CLI_CONFIG_CONTENT)
             # sit over OpenCode's own files, which stay writable by its TUI
