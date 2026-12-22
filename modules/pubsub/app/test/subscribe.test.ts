@@ -47,17 +47,62 @@ test('exec: one process per event, its patterns only', async () => {
   try {
     runExec({ socket, patterns: ['agent.*'], command: ['/bin/sh', '-c', `cat >> ${out}`], onClose: () => {} })
     // the subscription lands asynchronously: the first event arrives by replay
-    await publish(socket, { type: 'agent.state', source: 'test', id: 'warm', data: null })
+    await publish(socket, { type: 'agent.state', source: 'test', id: 'warm', data: { n: 'warm' } })
     await until(() => read(out).includes('"warm"'), 'the subscription')
 
-    await publish(socket, { type: 'agent.state', source: 'test', id: 'first', data: null })
-    await publish(socket, { type: 'agent.state', source: 'test', id: 'second', data: null })
+    await publish(socket, { type: 'agent.state', source: 'test', id: 'first', data: { n: 'first' } })
+    await publish(socket, { type: 'agent.state', source: 'test', id: 'second', data: { n: 'second' } })
     await publish(socket, { type: 'theme.changed', source: 'test', id: 'theme', data: null })
     await until(() => read(out).includes('"second"'), 'both events')
 
     assert.deepEqual(ids(read(out)).sort(), ['first', 'second', 'warm'])
     await new Promise((resolve) => setTimeout(resolve, 100))
     assert.equal(read(out).includes('"theme"'), false)
+  } finally {
+    running.stop()
+  }
+})
+
+test('consumers: consecutive identical events deliver once; a change through re-delivers', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'pubsub-distinct-'))
+  const socket = join(dir, 'pubsub.sock')
+  const out = join(dir, 'distinct.ndjson')
+  const running = new Bus({ socket, stateDir: join(dir, 'state'), historyDays: 1, memoryLimit: 16 })
+  running.start()
+  await bound(socket)
+  try {
+    runExec({ socket, patterns: ['theme.changed'], command: ['/bin/sh', '-c', `cat >> ${out}`], onClose: () => {} })
+    await publish(socket, { type: 'theme.changed', source: 'theme', id: 'warm', data: { name: 'light' } })
+    await until(() => read(out).includes('"warm"'), 'the subscription')
+
+    await publish(socket, { type: 'theme.changed', source: 'theme', id: 'duplicate', data: { name: 'light' } })
+    await publish(socket, { type: 'theme.changed', source: 'theme', id: 'dark', data: { name: 'dark' } })
+    await publish(socket, { type: 'theme.changed', source: 'theme', id: 'back', data: { name: 'light' } })
+    await until(() => read(out).includes('"back"'), 'the changed theme')
+
+    assert.deepEqual(ids(read(out)).sort(), ['back', 'dark', 'warm'])
+  } finally {
+    running.stop()
+  }
+})
+
+test('stream: consecutive identical events deliver once; a change through re-delivers', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'pubsub-stream-distinct-'))
+  const socket = join(dir, 'pubsub.sock')
+  const out = join(dir, 'distinct.ndjson')
+  const running = new Bus({ socket, stateDir: join(dir, 'state'), historyDays: 1, memoryLimit: 16 })
+  running.start()
+  await bound(socket)
+  try {
+    runStream({ socket, patterns: ['theme.changed'], command: ['/bin/sh', '-c', `cat >> ${out}`], onClose: () => {} })
+    await publish(socket, { type: 'theme.changed', source: 'theme', id: 'warm', data: { name: 'light' } })
+    await until(() => read(out).includes('"warm"'), 'the subscription')
+
+    await publish(socket, { type: 'theme.changed', source: 'theme', id: 'duplicate', data: { name: 'light' } })
+    await publish(socket, { type: 'theme.changed', source: 'theme', id: 'dark', data: { name: 'dark' } })
+    await until(() => read(out).includes('"dark"'), 'the changed theme')
+
+    assert.deepEqual(ids(read(out)), ['warm', 'dark'])
   } finally {
     running.stop()
   }
@@ -81,11 +126,11 @@ test('exec: an event does not wait for an earlier handler', async () => {
       ],
       onClose: () => {}
     })
-    await publish(socket, { type: 'agent.state', source: 'test', id: 'warm', data: null })
+    await publish(socket, { type: 'agent.state', source: 'test', id: 'warm', data: { n: 'warm' } })
     await until(() => read(out).includes('start '), 'the subscription')
 
-    await publish(socket, { type: 'agent.state', source: 'test', id: 'first', data: null })
-    await publish(socket, { type: 'agent.state', source: 'test', id: 'second', data: null })
+    await publish(socket, { type: 'agent.state', source: 'test', id: 'first', data: { n: 'first' } })
+    await publish(socket, { type: 'agent.state', source: 'test', id: 'second', data: { n: 'second' } })
     await until(() => (read(out).match(/^end /gm) ?? []).length === 3, 'both handlers')
 
     const log = read(out).trim().split('\n')
@@ -110,10 +155,10 @@ test('stream: every envelope reaches one long-lived process', async () => {
   await bound(socket)
   try {
     runStream({ socket, patterns: ['*'], command: ['/bin/sh', '-c', `cat >> ${out}`], onClose: () => {} })
-    await publish(socket, { type: 'agent.state', source: 'test', id: 'warm', data: null })
+    await publish(socket, { type: 'agent.state', source: 'test', id: 'warm', data: { n: 'warm' } })
     await until(() => read(out).includes('"warm"'), 'the subscription')
 
-    await publish(socket, { type: 'agent.state', source: 'test', id: 'first', data: null })
+    await publish(socket, { type: 'agent.state', source: 'test', id: 'first', data: { n: 'first' } })
     await publish(socket, { type: 'theme.changed', source: 'test', id: 'theme', data: null })
     await until(() => read(out).includes('"theme"'), 'both events')
 
