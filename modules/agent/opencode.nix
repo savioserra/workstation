@@ -4,7 +4,8 @@
 # | --- | --- |
 # | off | on demand, as OpenCode starts it |
 # | on | supervised on 127.0.0.1:49374 (systemd user service, launchd agent), served to the tailnet at `https://<node>.<tailnet>.ts.net/` through the network domain's `serve`; a phone or browser pairs with `opencode pair --url https://<node>.<tailnet>.ts.net` |
-# | on, a switch | the running server keeps its sessions (`keep-old`); the next start runs the new package |
+# | on, a switch | the unit is kept (`keep-old`); the restart below decides |
+# | any, a switch | a running server whose package, `~/.config/opencode` files or memory config moved restarts after a yes on the terminal; without one, or inside it, `workstation-opencode-restart` later |
 # | Theme | Source |
 # | --- | --- |
 # | the theme domain on | `workstation`: `themes/workstation.json` links the pick's render (classic's document on the pick's appearance, its UI tokens from the theme roles); a pick sends the TUIs SIGUSR2, which re-reads it |
@@ -73,6 +74,42 @@
             };
           }
         );
+      # what a running server loaded: the package, the files under
+      # ~/.config/opencode (themes reload on their own, SIGUSR2) and the
+      # memory client's config the hindsight plugin reads
+      restartInputs = lib.concatStringsSep " " (
+        [ "${configuredPackage}" ]
+        ++ lib.mapAttrsToList (_: f: "${f.source}") (
+          lib.filterAttrs (
+            n: f: f.enable && lib.hasPrefix "opencode/" n && !lib.hasPrefix "opencode/themes/" n
+          ) config.xdg.configFile
+        )
+        ++ lib.optional (
+          config.home.file ? ".hindsight/coding-agent.json"
+        ) "${config.home.file.".hindsight/coding-agent.json".source}"
+      );
+      serverRestart = ws.script {
+        name = "workstation-opencode-restart";
+        inputs = [
+          pkgs.coreutils
+          pkgs.gawk
+        ]
+        ++ lib.optional pkgs.stdenv.hostPlatform.isLinux pkgs.procps;
+        file = ./files/opencode-server-restart.sh;
+        prelude = ''
+          want=${lib.escapeShellArg restartInputs}
+          unit=${
+            if !cfg.expose then
+              "none"
+            else if isDarwin then
+              "launchd"
+            else
+              "systemd"
+          }
+          systemctl=${if isDarwin then "systemctl" else systemctl}
+        '';
+      };
+
       themeReload = ws.script {
         name = "workstation-opencode-theme-reload";
         file = ./files/opencode-theme-reload.sh;
@@ -150,6 +187,11 @@
               attention.notifications = true;
             };
           };
+        }
+
+        {
+          home.packages = [ serverRestart ];
+          workstation.routines.activate.opencodeServerRestart = "${serverRestart}/bin/workstation-opencode-restart --switch";
         }
 
         { programs.opencode.cli.theme.name = lib.mkDefault "opencode-classic"; }
