@@ -116,8 +116,16 @@
             autoUpdate = false;
             bankIdTemplate = "coding-agent::{gitProject}";
             fallbackBankId = cfg.fallbackBankId;
+            # rides the hindsight_search_pages description, present every turn
+            toolGuideExtra = "Plan from memory: search and read the pages before planning, capture the initiative once a plan is approved, record corrections when memory disagrees with the code.";
           };
         }
+
+        # the standing guidance in OpenCode's system prompt, independent of
+        # whether the plugin's own guide reached the session
+        (ws.whenOn [ "agent" "opencode" ] {
+          programs.opencode.settings.instructions = [ "${./files/hindsight-guidance.md}" ];
+        })
 
         (lib.mkIf (local && cfg.expose) (
           ws.requireOn "network" "workstation.agent.memory.expose: serves the local server through the network domain — mode local and `workstation add network`"
