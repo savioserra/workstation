@@ -27,10 +27,22 @@
       port = 9077;
       apiUrl = if local then "http://127.0.0.1:${toString port}" else cfg.url;
 
-      plugin = pkgs.fetchzip {
+      pluginSource = pkgs.fetchzip {
         url = "https://registry.npmjs.org/@vectorize-io/hindsight-coding-agents/-/hindsight-coding-agents-0.9.1.tgz";
         hash = "sha256-jW5XsWAiIcUckEw0PVrs1ESEDOENQjjLCklM9L5PyRE=";
       };
+      # the plugin source with the fallback-bank patch: adds the fallbackBankId
+      # config key and routes sessions outside a Git repository to that bank
+      plugin =
+        pkgs.runCommand "hindsight-coding-agents-0.9.1"
+          {
+            nativeBuildInputs = [ pkgs.patch ];
+          }
+          ''
+            cp -r ${pluginSource} $out
+            chmod -R u+w $out
+            patch -d $out -p1 < ${./files/hindsight-fallback-bank.patch}
+          '';
 
       server = ws.script {
         name = "hindsight-server";
@@ -81,6 +93,12 @@
           default = false;
           description = "Serve the local server to the tailnet at `https://<node>.<tailnet>.ts.net/hindsight`, through the network domain.";
         };
+        fallbackBankId = lib.mkOption {
+          type = lib.types.nonEmptyStr;
+          default = "coding-agent::home";
+          example = "coding-agent::home";
+          description = "The Hindsight bank for sessions outside a Git repository.";
+        };
       };
       config = lib.mkMerge [
         {
@@ -96,6 +114,8 @@
             serverMode = "self-hosted";
             inherit apiUrl;
             autoUpdate = false;
+            bankIdTemplate = "coding-agent::{gitProject}";
+            fallbackBankId = cfg.fallbackBankId;
           };
         }
 

@@ -1,0 +1,183 @@
+--- a/dist/opencode2.js
++++ b/dist/opencode2.js
+@@ -14933,6 +14933,16 @@
+   if (mapped) return mapped;
+   const dynamic = config3.dynamicBankId ?? !config3.bankId;
+   if (!dynamic) return config3.bankId || DEFAULT_BANK_NAME;
++  const template = config3.bankIdTemplate || DEFAULT_TEMPLATE;
++  if (config3.fallbackBankId && template.includes("{gitProject}") && (config3.resolveWorktrees ?? true)) {
++    const projectRoot = mainWorktreeRoot(directory, sessionRoot);
++    if (projectRoot.status === "failed") {
++      throw new BankResolutionError(
++        `git probe failed for ${directory} (${projectRoot.reason}) \u2014 refusing to guess a bank id`
++      );
++    }
++    if (projectRoot.status === "absent") return config3.fallbackBankId;
++  }
+   const resolvers = {
+     harness: () => harness,
+     project: () => dirName(directory),
+@@ -14940,7 +14950,7 @@
+     channel: () => process.env.HINDSIGHT_CHANNEL_ID || "default",
+     user: () => process.env.HINDSIGHT_USER_ID || "anonymous"
+   };
+-  return applyTemplate(config3.bankIdTemplate || DEFAULT_TEMPLATE, resolvers, "bankIdTemplate");
++  return applyTemplate(template, resolvers, "bankIdTemplate");
+ }
+ function bankProjectName(config3, directory, sessionRoot) {
+   if (mappedBank(config3, directory, sessionRoot)) return void 0;
+@@ -14949,6 +14959,8 @@
+   const template = config3.bankIdTemplate || DEFAULT_TEMPLATE;
+   if (!template.includes("{gitProject}")) return void 0;
+   try {
++    if (config3.fallbackBankId && (config3.resolveWorktrees ?? true) && mainWorktreeRoot(directory, sessionRoot).status !== "resolved")
++      return void 0;
+     return gitProjectName(directory, config3.resolveWorktrees ?? true, sessionRoot);
+   } catch (error95) {
+     if (error95 instanceof BankResolutionError) return void 0;
+@@ -16462,6 +16474,7 @@
+     bankId: raw.bankId,
+     dynamicBankId: raw.dynamicBankId,
+     bankIdTemplate: raw.bankIdTemplate,
++    fallbackBankId: typeof raw.fallbackBankId === "string" && raw.fallbackBankId.trim() !== "" ? raw.fallbackBankId.trim() : void 0,
+     mapPathToBank: raw.mapPathToBank,
+     resolveWorktrees: raw.resolveWorktrees,
+     optInOnly: raw.optInOnly ?? false,
+@@ -16571,6 +16584,7 @@
+   bankId: "HINDSIGHT_BANK_ID",
+   dynamicBankId: "HINDSIGHT_DYNAMIC_BANK_ID",
+   bankIdTemplate: "HINDSIGHT_BANK_ID_TEMPLATE",
++  fallbackBankId: "HINDSIGHT_FALLBACK_BANK_ID",
+   resolveWorktrees: "HINDSIGHT_RESOLVE_WORKTREES",
+   optInOnly: "HINDSIGHT_OPT_IN_ONLY",
+   optInPaths: "HINDSIGHT_OPT_IN_PATHS",
+@@ -16709,6 +16723,7 @@
+ var BANK_OVERRIDE_EXCLUDED = [
+   "bankId",
+   "bankIdTemplate",
++  "fallbackBankId",
+   "mapPathToBank",
+   "dynamicBankId",
+   "resolveWorktrees",
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -422,6 +422,16 @@
+   if (mapped) return mapped;
+   const dynamic = config3.dynamicBankId ?? !config3.bankId;
+   if (!dynamic) return config3.bankId || DEFAULT_BANK_NAME;
++  const template = config3.bankIdTemplate || DEFAULT_TEMPLATE;
++  if (config3.fallbackBankId && template.includes("{gitProject}") && (config3.resolveWorktrees ?? true)) {
++    const projectRoot = mainWorktreeRoot(directory, sessionRoot);
++    if (projectRoot.status === "failed") {
++      throw new BankResolutionError(
++        `git probe failed for ${directory} (${projectRoot.reason}) \u2014 refusing to guess a bank id`
++      );
++    }
++    if (projectRoot.status === "absent") return config3.fallbackBankId;
++  }
+   const resolvers = {
+     harness: () => harness,
+     project: () => dirName(directory),
+@@ -429,7 +439,7 @@
+     channel: () => process.env.HINDSIGHT_CHANNEL_ID || "default",
+     user: () => process.env.HINDSIGHT_USER_ID || "anonymous"
+   };
+-  return applyTemplate(config3.bankIdTemplate || DEFAULT_TEMPLATE, resolvers, "bankIdTemplate");
++  return applyTemplate(template, resolvers, "bankIdTemplate");
+ }
+ function bankProjectName(config3, directory, sessionRoot) {
+   if (mappedBank(config3, directory, sessionRoot)) return void 0;
+@@ -438,6 +448,8 @@
+   const template = config3.bankIdTemplate || DEFAULT_TEMPLATE;
+   if (!template.includes("{gitProject}")) return void 0;
+   try {
++    if (config3.fallbackBankId && (config3.resolveWorktrees ?? true) && mainWorktreeRoot(directory, sessionRoot).status !== "resolved")
++      return void 0;
+     return gitProjectName(directory, config3.resolveWorktrees ?? true, sessionRoot);
+   } catch (error95) {
+     if (error95 instanceof BankResolutionError) return void 0;
+@@ -1951,6 +1963,7 @@
+     bankId: raw.bankId,
+     dynamicBankId: raw.dynamicBankId,
+     bankIdTemplate: raw.bankIdTemplate,
++    fallbackBankId: typeof raw.fallbackBankId === "string" && raw.fallbackBankId.trim() !== "" ? raw.fallbackBankId.trim() : void 0,
+     mapPathToBank: raw.mapPathToBank,
+     resolveWorktrees: raw.resolveWorktrees,
+     optInOnly: raw.optInOnly ?? false,
+@@ -2060,6 +2073,7 @@
+   bankId: "HINDSIGHT_BANK_ID",
+   dynamicBankId: "HINDSIGHT_DYNAMIC_BANK_ID",
+   bankIdTemplate: "HINDSIGHT_BANK_ID_TEMPLATE",
++  fallbackBankId: "HINDSIGHT_FALLBACK_BANK_ID",
+   resolveWorktrees: "HINDSIGHT_RESOLVE_WORKTREES",
+   optInOnly: "HINDSIGHT_OPT_IN_ONLY",
+   optInPaths: "HINDSIGHT_OPT_IN_PATHS",
+@@ -2198,6 +2212,7 @@
+ var BANK_OVERRIDE_EXCLUDED = [
+   "bankId",
+   "bankIdTemplate",
++  "fallbackBankId",
+   "mapPathToBank",
+   "dynamicBankId",
+   "resolveWorktrees",
+--- a/dist/mcp-server.js
++++ b/dist/mcp-server.js
+@@ -31821,6 +31821,16 @@
+   if (mapped) return mapped;
+   const dynamic = config2.dynamicBankId ?? !config2.bankId;
+   if (!dynamic) return config2.bankId || DEFAULT_BANK_NAME;
++  const template = config2.bankIdTemplate || DEFAULT_TEMPLATE;
++  if (config2.fallbackBankId && template.includes("{gitProject}") && (config2.resolveWorktrees ?? true)) {
++    const projectRoot = mainWorktreeRoot(directory, sessionRoot);
++    if (projectRoot.status === "failed") {
++      throw new BankResolutionError(
++        `git probe failed for ${directory} (${projectRoot.reason}) \u2014 refusing to guess a bank id`
++      );
++    }
++    if (projectRoot.status === "absent") return config2.fallbackBankId;
++  }
+   const resolvers = {
+     harness: () => harness,
+     project: () => dirName(directory),
+@@ -31828,7 +31838,7 @@
+     channel: () => process.env.HINDSIGHT_CHANNEL_ID || "default",
+     user: () => process.env.HINDSIGHT_USER_ID || "anonymous"
+   };
+-  return applyTemplate(config2.bankIdTemplate || DEFAULT_TEMPLATE, resolvers, "bankIdTemplate");
++  return applyTemplate(template, resolvers, "bankIdTemplate");
+ }
+ function bankProjectName(config2, directory, sessionRoot) {
+   if (mappedBank(config2, directory, sessionRoot)) return void 0;
+@@ -31837,6 +31847,8 @@
+   const template = config2.bankIdTemplate || DEFAULT_TEMPLATE;
+   if (!template.includes("{gitProject}")) return void 0;
+   try {
++    if (config2.fallbackBankId && (config2.resolveWorktrees ?? true) && mainWorktreeRoot(directory, sessionRoot).status !== "resolved")
++      return void 0;
+     return gitProjectName(directory, config2.resolveWorktrees ?? true, sessionRoot);
+   } catch (error51) {
+     if (error51 instanceof BankResolutionError) return void 0;
+@@ -33350,6 +33362,7 @@
+     bankId: raw.bankId,
+     dynamicBankId: raw.dynamicBankId,
+     bankIdTemplate: raw.bankIdTemplate,
++    fallbackBankId: typeof raw.fallbackBankId === "string" && raw.fallbackBankId.trim() !== "" ? raw.fallbackBankId.trim() : void 0,
+     mapPathToBank: raw.mapPathToBank,
+     resolveWorktrees: raw.resolveWorktrees,
+     optInOnly: raw.optInOnly ?? false,
+@@ -33459,6 +33472,7 @@
+   bankId: "HINDSIGHT_BANK_ID",
+   dynamicBankId: "HINDSIGHT_DYNAMIC_BANK_ID",
+   bankIdTemplate: "HINDSIGHT_BANK_ID_TEMPLATE",
++  fallbackBankId: "HINDSIGHT_FALLBACK_BANK_ID",
+   resolveWorktrees: "HINDSIGHT_RESOLVE_WORKTREES",
+   optInOnly: "HINDSIGHT_OPT_IN_ONLY",
+   optInPaths: "HINDSIGHT_OPT_IN_PATHS",
+@@ -33597,6 +33611,7 @@
+ var BANK_OVERRIDE_EXCLUDED = [
+   "bankId",
+   "bankIdTemplate",
++  "fallbackBankId",
+   "mapPathToBank",
+   "dynamicBankId",
+   "resolveWorktrees",
