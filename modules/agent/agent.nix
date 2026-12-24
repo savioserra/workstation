@@ -1,8 +1,10 @@
-# The agent domain: the hermes and OpenCode runtimes, the agent memory.
+# The agent domain: the hermes and OpenCode runtimes, the agent memory, the
+# voice output.
 # | File | Owns |
 # | --- | --- |
 # | opencode.nix | OpenCode and its served skill |
 # | memory.nix | the member `agent/memory`: the Hindsight server, local or remote, and its OpenCode client |
+# | speak.nix | the member `agent/speak`: voice output for agents — the OpenCode plugin, the Kokoro engine, the CLI |
 # | hermes-pin.nix | the pin, the interpreter floor, the pin manifest, the checkout ensure |
 # | hermes-launcher.nix | the launcher derivation and its PATH links |
 # | hermes-skills.nix | served skills, the authored skills, the bundled-name guard |
@@ -16,6 +18,7 @@
   imports = [
     ./opencode.nix
     ./memory.nix
+    ./speak/speak.nix
     ./hermes-pin.nix
     ./hermes-launcher.nix
     ./hermes-skills.nix
