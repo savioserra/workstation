@@ -1,0 +1,5 @@
+# The agent-speak engine's tools: the requests here, the builds in `mise.lock`.
+# uv is pinned exact: its per-platform artifacts must pass lock-time provenance.
+[tools]
+python = "3.12"
+uv = "0.13.17"

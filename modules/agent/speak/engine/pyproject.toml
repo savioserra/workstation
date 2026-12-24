@@ -1,0 +1,9 @@
+[project]
+name = "agent-speak-engine"
+version = "0.1.0"
+description = "Voice output for agents: the Kokoro engine behind the agent-speak CLI"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "kokoro-onnx==0.6.1",
+    "soundfile==0.14.0",
+]
